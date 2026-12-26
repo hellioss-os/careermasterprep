@@ -40,7 +40,8 @@ const assert = (ok, message) => {
   page.on("response", (r) => r.status() >= 500 && problems.push(`${r.status()} ${new URL(r.url()).pathname}`));
   const open = async (path) => {
     await page.goto(base + path);
-    await page.locator("main h1").waitFor();
+    const heading = await page.locator("main h1").innerText();
+    assert(!/does not exist|could not load/.test(heading), `${path} shows "${heading}"`);
   };
 
   await check("health", async () => {

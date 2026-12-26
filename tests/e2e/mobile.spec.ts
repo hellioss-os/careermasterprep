@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { noSidewaysScroll, OWNER } from "./helpers";
+import { noSidewaysScroll, open, OWNER } from "./helpers";
 
 test.use({ storageState: OWNER });
 
@@ -10,8 +10,7 @@ test("every main screen fits a 375 px phone", async ({ page }) => {
     await expect(page.getByRole("button", { name: "Remove sample data" })).toBeVisible();
   }
   for (const path of ["/dashboard", "/jobs", "/jobs/new", "/applications", "/applications/new", "/cv", "/interview", "/assessments", "/profile", "/onboarding", "/settings", "/settings/integrations"]) {
-    await page.goto(path);
-    await page.locator("main h1").waitFor();
+    await open(page, path);
     await noSidewaysScroll(page);
   }
   for (const [list, prefix] of [
@@ -20,8 +19,7 @@ test("every main screen fits a 375 px phone", async ({ page }) => {
   ] as const) {
     await page.goto(list);
     const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"])`).first().getAttribute("href");
-    await page.goto(href!);
-    await page.locator("main h1").waitFor();
+    await open(page, href!);
     await noSidewaysScroll(page);
   }
 });

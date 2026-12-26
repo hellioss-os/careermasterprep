@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { OWNER, STRANGER, watchForErrors } from "./helpers";
+import { open, OWNER, STRANGER, watchForErrors } from "./helpers";
 
 test.use({ storageState: OWNER });
 
@@ -48,8 +48,7 @@ test("track an application from adding it to an approved assessment, and keep th
 
 test("main screens have no accessibility violations", async ({ page }) => {
   for (const path of ["/dashboard", "/applications", "/applications/new", "/jobs", "/jobs/new", "/cv", "/interview", "/assessments", "/profile", "/settings", "/settings/integrations"]) {
-    await page.goto(path);
-    await page.locator("main h1").waitFor();
+    await open(page, path);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(violations.map((v) => `${path}: ${v.id} ${v.nodes[0]?.html}`)).toEqual([]);
   }

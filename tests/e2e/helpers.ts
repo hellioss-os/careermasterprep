@@ -30,3 +30,11 @@ export function watchForErrors(page: Page) {
   });
   return () => expect(problems).toEqual([]);
 }
+
+/** Opens a page and makes sure it is the real one, not the not-found or error screen. */
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  const title = page.locator("main h1");
+  await title.waitFor();
+  await expect(title, path).not.toHaveText(/does not exist|could not load/);
+}
