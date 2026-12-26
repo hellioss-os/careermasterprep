@@ -50,6 +50,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
       "This is a made-up posting.\n\nWork with the commercial strategy team on pricing and market analysis.\n\nRequirements:\nAt least 1 year of relevant experience, internships included.\nSQL or Excel modelling.\nFluent Bahasa Indonesia.",
   });
 
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
   const app = (values: { jobId: string; company: string; roleTitle: string; stage: Stage } & Partial<typeof applications.$inferInsert>) => ({
     id: crypto.randomUUID(),
     userId: user.id,
@@ -63,6 +64,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
     location: northgate.location!,
     stage: "preparing",
     deadline: addDays(today, 2),
+    stageChangedAt: daysAgo(3),
     nextAction: "Finish the cover letter",
     nextActionDue: addDays(today, 1),
   });
@@ -73,14 +75,15 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
     location: meridian.location!,
     stage: "submitted",
     submittedOn: addDays(today, -8),
+    stageChangedAt: daysAgo(8),
     nextAction: "Practise a profitability case",
     nextActionDue: addDays(today, 5),
   });
-  const event = (applicationId: string, values: Partial<typeof applicationEvents.$inferInsert>, daysAgo: number) => ({
+  const event = (applicationId: string, values: Partial<typeof applicationEvents.$inferInsert>, age: number) => ({
     userId: user.id,
     applicationId,
     type: "created" as const,
-    occurredAt: new Date(Date.now() - daysAgo * 86_400_000),
+    occurredAt: daysAgo(age),
     ...values,
   });
 
