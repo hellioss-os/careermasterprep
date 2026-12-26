@@ -2,12 +2,12 @@ import Link from "next/link";
 import { EngineBadge } from "@/components/ui/badge";
 import { Exhibit } from "@/components/ui/page";
 import { daysBetween, formatDate, relativeDay, todayIn } from "@/lib/dates";
-import type { Recommendation, RecommendationGroup, RecommendationPage } from "@/lib/domain/discovery";
+import type { Recommendation, RecommendationGroup } from "@/lib/domain/discovery";
 import { countryName } from "@/lib/profile/countries";
 import { cn, plural } from "@/lib/utils";
 import { SponsorshipBadge, SponsorshipEvidence } from "../evidence";
 import { RoleRow } from "./role-row";
-import { discoverHref, GROUPS, webLink, type DiscoverFilters } from "./view";
+import { GROUPS, webLink } from "./view";
 
 const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_6rem_9.5rem_5.5rem]";
 const HEADINGS = ["Role", "Place and country", "Posted", "Checked", "Sponsorship", "Relevance"];
@@ -103,8 +103,13 @@ function Reasons({ title, reasons, note }: { title: string; reasons: string[]; n
   );
 }
 
-export function RoleGroup({ group, items, count, alone, today, timeZone }: { group: RecommendationGroup; items: Recommendation[]; count: number; /** Nothing else is on this page. */ alone: boolean; today: string; timeZone: string }) {
+export function RoleGroup({ group, items, count, alone, today, timeZone, all }: { /** Where all of the group is listed, when this shows only part. */ all: string | null; group: RecommendationGroup; items: Recommendation[]; count: number; /** Nothing else is on this page. */ alone: boolean; today: string; timeZone: string }) {
   const { label, meaning } = GROUPS[group];
+  const more = all && (
+    <Link href={all} className="flex min-h-11 items-center border-t border-border px-4 text-sm font-semibold text-accent-strong hover:bg-bg lg:px-6">
+      See all {count}: {label.toLowerCase()}
+    </Link>
+  );
   const list = (
     <>
       <div aria-hidden className={cn("hidden gap-3 border-b border-border pt-1 pr-6 pb-2 text-xs font-semibold text-text-muted lg:grid", group === "excluded" ? "pl-6" : "pl-14", COLUMNS)}>
@@ -117,6 +122,7 @@ export function RoleGroup({ group, items, count, alone, today, timeZone }: { gro
           <Role key={item.posting.id} item={item} today={today} timeZone={timeZone} />
         ))}
       </ul>
+      {more}
     </>
   );
   return (
@@ -131,24 +137,6 @@ export function RoleGroup({ group, items, count, alone, today, timeZone }: { gro
       ) : (
         list
       )}
-    </Exhibit>
-  );
-}
-
-/** The groups that have roles, but none on the page being shown. */
-export function OtherGroups({ groups, counts, filters }: { groups: RecommendationGroup[]; counts: RecommendationPage["counts"]; filters: DiscoverFilters }) {
-  return (
-    <Exhibit title="On other pages" flush>
-      <ul className="divide-y divide-border border-t border-border">
-        {groups.map((group) => (
-          <li key={group}>
-            <Link href={discoverHref(filters, { group })} className="flex min-h-11 items-center justify-between gap-4 px-4 text-sm font-semibold text-accent-strong hover:bg-bg lg:px-6">
-              {GROUPS[group].label}
-              <span className="font-normal text-text tabular-nums">{plural(counts[group], "role")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </Exhibit>
   );
 }

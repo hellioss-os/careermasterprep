@@ -4,7 +4,7 @@ import type { Sponsorship } from "./mobility";
 export const SOURCE_ADAPTERS = ["greenhouse", "lever", "ashby", "smartrecruiters", "arbeitnow"] as const;
 export type SourceAdapter = (typeof SOURCE_ADAPTERS)[number];
 
-/** Order of the list: places where the person may already work, then stated sponsorship, then unproven, then ruled out. */
+/** Order of the list: stated sponsorship, then places where the person may already work, then unproven, then ruled out. */
 export type RecommendationGroup = "open_to_you" | "sponsored" | "unverified" | "excluded";
 
 export type Recommendation = {

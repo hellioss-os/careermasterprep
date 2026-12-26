@@ -153,7 +153,7 @@ describeDb("discovery", () => {
     expect((await listRecommendations(first, { ...filters, group: "excluded" })).total).toBe(1);
     expect((await listRecommendations(first, { ...filters, countries: ["IE"] })).total).toBe(1);
     expect((await listRecommendations(first, { ...filters, days: 60 })).total).toBe(3);
-    expect((await listRecommendations(first, { ...filters, page: 2 })).items).toEqual([]);
+    expect((await listRecommendations(first, { ...filters, group: "unverified", page: 2 })).items).toEqual([]);
     expect((await listRecommendations(first, { ...filters, q: `rec${run}%` })).total).toBe(0);
 
     const c = page.items.find((r) => r.posting.title === title("C"))!.posting.id;

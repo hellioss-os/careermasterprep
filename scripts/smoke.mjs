@@ -55,6 +55,10 @@ const assert = (ok, message) => {
     assert(headers["content-security-policy"]?.includes("frame-ancestors 'none'"), "no content security policy");
     assert(headers["strict-transport-security"], "no HSTS");
   });
+  await check("the scheduled refresh refuses strangers", async () => {
+    const answer = await context.request.get(`${base}/api/cron/refresh`, { headers: { authorization: "Bearer guess" } });
+    assert(answer.status() === 401, `answered ${answer.status()}`);
+  });
   await check("signed-out visitor is sent to sign in", async () => {
     await page.goto(`${base}/applications`);
     assert(page.url().includes("/auth/sign-in"), page.url());
@@ -140,13 +144,37 @@ const assert = (ok, message) => {
         assert((await response.body()).toString("latin1").startsWith(magic), `${format} is not a ${format} file`);
       }
     });
+    await check("real vacancies, dated and linked", async () => {
+      await open("/jobs/discover");
+      const title = await page.locator("main h1").innerText();
+      const links = page.getByRole("link", { name: /^Open posting: / });
+      assert((await links.count()) >= 5, `"${title}"`);
+      const href = await links.first().getAttribute("href");
+      assert(/^https:\/\//.test(href), href);
+      const posting = await context.request.get(href).catch(() => null);
+      return `${title}. First link answers ${posting?.status() ?? "nothing"}`;
+    });
+    await check("one vacancy prepared, and not sent", async () => {
+      await page.getByRole("checkbox", { name: /^Select / }).first().check();
+      await page.getByRole("button", { name: "Prepare", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Prepare 1 application" }).click();
+      await page.waitForURL(/\/prepare\/[0-9a-f-]{36}$/);
+      const row = page.locator('li[id^="p-"]');
+      const started = Date.now();
+      await row.getByText("Needs your review").waitFor({ timeout: 45_000 });
+      const cv = await row.getByRole("link", { name: "Open the CV" }).getAttribute("href");
+      const pdf = await context.request.get(`${base}/api${cv}/export?format=pdf`);
+      assert(pdf.ok(), `its PDF answered ${pdf.status()}`);
+      assert((await page.getByText("Submitted by you").count()) === 0, "shown as submitted");
+      return `ready in ${Date.now() - started} ms`;
+    });
     await check("case interview starts", async () => {
       await open("/interview");
       await page.getByRole("button", { name: "Start the case" }).click();
       await page.getByLabel("Your answer").waitFor();
     });
     await check("every main page opens", async () => {
-      for (const path of ["/dashboard", "/jobs", "/applications", "/cv", "/interview", "/assessments", "/profile", "/settings/integrations"]) await open(path);
+      for (const path of ["/dashboard", "/jobs", "/prepare", "/applications", "/cv", "/interview", "/assessments", "/profile", "/settings/integrations"]) await open(path);
     });
     await check("AI state is shown as it is", async () => {
       await open("/settings/integrations");

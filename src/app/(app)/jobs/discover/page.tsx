@@ -11,7 +11,7 @@ import { JobTabs } from "../job-tabs";
 import { SelectionBar } from "../selection";
 import { DiscoverFilters } from "./filter-form";
 import { RefreshButton } from "./refresh-button";
-import { OtherGroups, RoleGroup } from "./role-list";
+import { RoleGroup } from "./role-list";
 import { listRecommendations, nextRefreshAt, PAGE_SIZE } from "./source";
 import { AddOwn, SourcesPanel } from "./sources-panel";
 import { discoverHref, discoverTitle, GROUP_KEYS, isFiltered, noneAnswered, pageRange, readDiscoverFilters, type DiscoverFilters as DiscoverFiltersValue } from "./view";
@@ -30,8 +30,6 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
   const { items, counts, refreshedAt, sources } = page;
   const missing = missingForDiscovery(user.profile);
   const groups = GROUP_KEYS.filter((g) => counts[g] > 0 && (filters.group === "all" || filters.group === g));
-  const here = groups.filter((g) => items.some((i) => i.group === g));
-  const elsewhere = groups.filter((g) => !here.includes(g));
   const nextRun = nextRefreshAt(refreshedAt);
   const now = new Date();
 
@@ -61,12 +59,11 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
       {(refreshedAt || page.total > 0) && <DiscoverFilters filters={filters} counts={counts} targets={targetCountries} />}
       {items.length > 0 ? (
         <>
-          {here.map((group) => {
+          {groups.map((group) => {
             const own = items.filter((i) => i.group === group);
-            return <RoleGroup key={group} group={group} items={own} count={counts[group]} alone={own.length === items.length} today={todayIn(timeZone, now)} timeZone={timeZone} />;
+            return <RoleGroup key={group} group={group} items={own} count={counts[group]} all={filters.group === "all" && own.length < counts[group] ? discoverHref(filters, { group }) : null} alone={own.length === items.length} today={todayIn(timeZone, now)} timeZone={timeZone} />;
           })}
-          {elsewhere.length > 0 && <OtherGroups groups={elsewhere} counts={counts} filters={filters} />}
-          <Pages filters={filters} shown={items.length} total={page.total} />
+          {filters.group !== "all" && <Pages filters={filters} shown={items.length} total={page.total} />}
         </>
       ) : (
         <Empty page={page} filters={filters} />

@@ -221,4 +221,5 @@ export function rankPosting(p: RankedPosting, person: Seeker): Ranking {
   return { ...placeInGroup(p, person), ...relevanceOf(p, person) };
 }
 
-export const GROUP_ORDER: RecommendationGroup[] = ["open_to_you", "sponsored", "unverified", "excluded"];
+/** Stated sponsorship is the rarest and matters most, so it comes first. */
+export const GROUP_ORDER: RecommendationGroup[] = ["sponsored", "open_to_you", "unverified", "excluded"];

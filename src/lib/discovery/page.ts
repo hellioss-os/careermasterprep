@@ -1,5 +1,7 @@
 /** Vacancies on one page of the list. */
 export const PAGE_SIZE = 20;
+/** How many of each group the first look shows, so that a long group cannot hide the others. */
+export const PREVIEW = 6;
 
 /** One person's request reads boards for everyone, so the whole site shares this pause. */
 export const REFRESH_PAUSE_MINUTES = 10;

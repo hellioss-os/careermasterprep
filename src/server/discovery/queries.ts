@@ -3,7 +3,7 @@ import { and, arrayOverlaps, desc, eq, gte, ilike, isNull, or, sql } from "drizz
 import { BOARDS } from "@/content/sources/boards";
 import { db, dismissedPostings, jobs, postings, sourceChecks } from "@/db";
 import type { CurrentUser } from "@/lib/auth/user";
-import { PAGE_SIZE } from "@/lib/discovery/page";
+import { PAGE_SIZE, PREVIEW } from "@/lib/discovery/page";
 import { GROUP_ORDER, rankPosting, type Seeker } from "@/lib/discovery/rank";
 import type { Recommendation, RecommendationFilters, RecommendationGroup, RecommendationPage, SourceStatus } from "@/lib/domain/discovery";
 import type { JobRequirements } from "@/lib/domain/fit";
@@ -109,5 +109,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
     .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || Number(isOld(a.posting.postedOn)) - Number(isOld(b.posting.postedOn)) || (b.relevance ?? -1) - (a.relevance ?? -1));
   const start = (Math.max(1, Math.floor(filters.page) || 1) - 1) * PAGE_SIZE;
   const refreshedAt = sources.reduce<Date | null>((max, s) => (s.checkedAt && (!max || s.checkedAt > max) ? s.checkedAt : max), null);
-  return { items: list.slice(start, start + PAGE_SIZE), total: list.length, counts, refreshedAt, sources };
+  // Without a group chosen, the best of each. Choosing one shows all of it, page by page.
+  const items = filters.group === "all" ? GROUP_ORDER.flatMap((g) => list.filter((r) => r.group === g).slice(0, PREVIEW)) : list.slice(start, start + PAGE_SIZE);
+  return { items, total: list.length, counts, refreshedAt, sources };
 }

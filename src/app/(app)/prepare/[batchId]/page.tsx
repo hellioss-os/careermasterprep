@@ -117,7 +117,7 @@ function Row({ row, today }: { row: PreparationView; today: string }) {
           )}
           {job.sponsorship && (
             <li className="flex flex-wrap items-center gap-2">
-              <SponsorshipBadge status={job.sponsorship.status} />
+              Sponsorship: <SponsorshipBadge status={job.sponsorship.status} />
               <Link href={`/jobs/${job.id}`} className={link}>
                 See the evidence
               </Link>
