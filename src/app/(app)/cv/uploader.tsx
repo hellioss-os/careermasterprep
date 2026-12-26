@@ -2,7 +2,7 @@
 import { Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/page";
 
@@ -13,6 +13,12 @@ export function Uploader({ primary }: { primary: boolean }) {
   const [state, setState] = useState<State>({ step: "idle" });
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  // On a slow device a file can be chosen before the page is ready to notice. Then it is picked up here.
+  useEffect(() => {
+    const early = input.current;
+    if (early?.files?.length) early.dispatchEvent(new Event("change", { bubbles: true }));
+  }, []);
 
   const send = (file: File) => {
     if (file.size > MAX_BYTES) {
