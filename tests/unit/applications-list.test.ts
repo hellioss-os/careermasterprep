@@ -72,6 +72,8 @@ describe("titles", () => {
     expect(t({ deadline: "2027-01-01" })).toBe("The Northgate deadline has passed");
     expect(t({})).toBe("You are preparing your Northgate application");
     expect(t({ stage: "submitted" }, "2027-01-07")).toBe("You applied to Northgate 3 days ago");
+    expect(t({ stage: "prepared" })).toBe("Your Northgate application is prepared but not sent yet");
+    expect(t({ stage: "screening" })).toBe("Northgate is reviewing your application");
     expect(t({ stage: "submitted" })).toBe("You are waiting to hear from Northgate");
     expect(t({ stage: "rejected" })).toBe("Northgate did not take this application further");
   });

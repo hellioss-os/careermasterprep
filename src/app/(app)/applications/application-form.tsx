@@ -5,7 +5,8 @@ import { useAction } from "@/components/use-action";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page";
-import { STAGE_LABELS, STAGES, type Stage } from "@/lib/domain/stages";
+import { STAGES, type Stage } from "@/lib/domain/stages";
+import { isSent, stageLabel } from "@/lib/tracker/stages";
 import { createApplication, editApplication } from "@/server/applications/actions";
 
 export type ApplicationValues = {
@@ -44,7 +45,7 @@ export function ApplicationForm({ application, today }: { application?: Applicat
       notes: text("notes"),
     };
     // The date is shown only after submitting. Leaving it out keeps what is saved.
-    if (application) edit.run({ ...values, submittedOn: stage === "preparing" ? undefined : values.submittedOn, id: application.id, updatedAt: application.updatedAt.toISOString() });
+    if (application) edit.run({ ...values, submittedOn: isSent(stage) ? values.submittedOn : undefined, id: application.id, updatedAt: application.updatedAt.toISOString() });
     else create.run({ ...values, stage });
   }
 
@@ -65,7 +66,7 @@ export function ApplicationForm({ application, today }: { application?: Applicat
             <Select value={stage} onChange={(e) => setStage(e.target.value as Stage)}>
               {STAGES.map((s) => (
                 <option key={s} value={s}>
-                  {STAGE_LABELS[s]}
+                  {stageLabel(s)}
                 </option>
               ))}
             </Select>
@@ -74,7 +75,7 @@ export function ApplicationForm({ application, today }: { application?: Applicat
         <Field label="Application deadline" hint="The last day to apply." error={fieldErrors.deadline}>
           <Input name="deadline" type="date" defaultValue={application?.deadline ?? ""} />
         </Field>
-        {stage !== "preparing" && (
+        {isSent(stage) && (
           <Field label="Date you submitted" error={fieldErrors.submittedOn}>
             <Input name="submittedOn" type="date" max={today} defaultValue={application?.submittedOn ?? ""} />
           </Field>

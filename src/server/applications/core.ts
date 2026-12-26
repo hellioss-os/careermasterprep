@@ -1,9 +1,11 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { applicationEvents, applications, db, jobs, type Application } from "@/db";
+import { applicationEvents, applications, db, jobs, preparationEvents, preparations, type Application } from "@/db";
 import { UserError } from "@/lib/errors";
 import { STAGE_LABELS, type Stage } from "@/lib/domain/stages";
 import { formatDate } from "@/lib/dates";
+import { followStage, OPEN_STATUSES } from "@/lib/preparation/status";
+import { isSent } from "@/lib/tracker/stages";
 
 type NewApplication = Pick<typeof applications.$inferInsert, "company" | "roleTitle"> &
   Partial<Pick<typeof applications.$inferInsert, "location" | "stage" | "deadline" | "nextAction" | "nextActionDue" | "id" | "notes" | "jobId" | "submittedOn" | "isSample">>;
@@ -42,6 +44,34 @@ export async function getOwnedApplication(userId: string, id: string): Promise<A
   return row ?? null;
 }
 
+/** Text values for an SQL `in (…)`. */
+export const listOf = (values: readonly string[]) => sql.join(values.map((v) => sql`${v}`), sql`, `);
+
+/**
+ * Keeps the preparation behind an application in step with a stage the person chose, inside the same statement.
+ * Takes the latest one, and none when the job is already in work again.
+ */
+function preparationFollows(userId: string, to: Stage) {
+  const move = followStage(to);
+  if (!move) return sql``;
+  return sql`, latest as (
+      select p.id, p.status from ${preparations} p join moved on moved.id = p.application_id
+      where p.user_id = ${userId} and p.status in (${listOf(move.from)})
+        and not exists (
+          select 1 from ${preparations} o
+          where o.user_id = p.user_id and o.job_id = p.job_id and o.id <> p.id and o.status in (${listOf(OPEN_STATUSES)})
+        )
+      order by p.created_at desc limit 1 for update of p
+    ), followed as (
+      update ${preparations} p set status = ${move.to}, updated_at = now()
+      from latest where p.id = latest.id
+      returning p.id, latest.status as from_status
+    ), noted as (
+      insert into ${preparationEvents} (user_id, preparation_id, actor, from_status, to_status, note)
+      select ${userId}::uuid, id, 'person', from_status, ${move.to}, ${`You moved the application to ${STAGE_LABELS[to]}.`} from followed
+    )`;
+}
+
 /**
  * Moves an application and records it. `correction` marks a fix of an earlier mistake, so history
  * keeps both entries. `from` guards against a stale page overwriting a newer change.
@@ -59,7 +89,7 @@ export async function changeStage(
   // The date comes from the person or stays unknown. When the stage was logged is not when they applied.
   let submittedOn = input.submittedOn ?? current.submittedOn;
   let note = input.note ?? "";
-  if (input.to === "preparing") {
+  if (!isSent(input.to)) {
     // Not sent, so a submitted date would be false. The history keeps the old one, in case this is the mistake.
     if (submittedOn) note = [note, `The submitted date was ${formatDate(submittedOn)}.`].filter(Boolean).join(" ");
     submittedOn = null;
@@ -71,7 +101,7 @@ export async function changeStage(
       set stage = ${input.to}, stage_changed_at = now(), updated_at = now(), submitted_on = ${submittedOn}
       where id = ${input.applicationId} and user_id = ${user.id} and stage = ${input.from}
       returning id
-    )
+    )${preparationFollows(user.id, input.to)}
     insert into ${applicationEvents} (user_id, application_id, type, from_stage, to_stage, note, message_id)
     select ${user.id}::uuid, moved.id, ${input.correction ? "stage_corrected" : "stage_changed"}::event_type,
       ${input.from}::application_stage, ${input.to}::application_stage, ${note}, ${input.messageId ?? null}::uuid

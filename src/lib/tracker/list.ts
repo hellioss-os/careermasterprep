@@ -63,6 +63,7 @@ export function listTitle(applications: ListedApplication[], today: string): str
   const lead = `${countWord(active, true)} ${active === 1 ? "application is" : "applications are"} active`;
   if (counts.offer) return `${lead}, ${countWord(counts.offer)} with an offer`;
   if (counts.interview) return `${lead}, ${countWord(counts.interview)} at interview`;
+  if (counts.prepared) return `${lead}, ${countWord(counts.prepared)} prepared but not sent`;
   return lead;
 }
 
@@ -77,7 +78,7 @@ export function applicationTitle(a: ListedApplication & { submittedOn: string | 
       return `${days} ${days === 1 ? "day" : "days"} left to apply to ${company}`;
     }
     case "prepared":
-      return `Your application to ${company} is ready to send`;
+      return `Your ${company} application is prepared but not sent yet`;
     case "screening":
       return `${company} is reviewing your application`;
     case "submitted":

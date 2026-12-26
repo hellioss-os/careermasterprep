@@ -1,10 +1,12 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { applicationEvents, applications, cvVersions, db, jobs, messages } from "@/db";
+import { applicationEvents, applications, cvVersions, db, jobs, messages, preparationEvents, preparations } from "@/db";
+import { movesTo } from "@/lib/preparation/status";
 import { todayIn } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
-import { changeStage, createApplication, getOwnedApplication } from "./core";
+import { isSent } from "@/lib/tracker/stages";
+import { changeStage, createApplication, getOwnedApplication, listOf } from "./core";
 import type { correctStageSchema, doneSchema, editApplicationSchema, linkCvSchema, moveStageSchema, newApplicationSchema, nextActionSchema } from "./schemas";
 
 type Actor = { id: string; timeZone: string };
@@ -17,7 +19,7 @@ export function checkSubmittedOn(user: Actor, day: string | null) {
 
 export async function addApplication(user: Actor, { submittedOn, ...input }: z.output<typeof newApplicationSchema>) {
   checkSubmittedOn(user, submittedOn);
-  return createApplication(user.id, { ...input, submittedOn: input.stage === "preparing" ? null : submittedOn });
+  return createApplication(user.id, { ...input, submittedOn: isSent(input.stage) ? submittedOn : null });
 }
 
 export async function editApplication(user: Actor, { id, updatedAt, ...input }: z.output<typeof editApplicationSchema>) {
@@ -90,11 +92,24 @@ export async function linkCv(user: Actor, { id, cvVersionId }: z.output<typeof l
   ]);
 }
 
-/** Deletes the application with its history and pasted messages. The job goes back to saved if nothing else uses it. */
+/**
+ * Deletes the application with its history and pasted messages. What was being prepared for it is cancelled, and
+ * the job goes back to saved if nothing else uses it.
+ */
 export async function deleteApplication(user: Actor, id: string) {
   const application = await getOwnedApplication(user.id, id);
   if (!application) throw new UserError(GONE);
   await db().batch([
+    db().execute(sql`
+      with stopped as (
+        update ${preparations} p set status = 'cancelled', updated_at = now()
+        from (select id, status from ${preparations} where application_id = ${id} and user_id = ${user.id} and status in (${listOf(movesTo("cancelled", "person"))}) for update) old
+        where p.id = old.id
+        returning p.id, old.status
+      )
+      insert into ${preparationEvents} (user_id, preparation_id, actor, from_status, to_status, note)
+      select ${user.id}::uuid, id, 'person', status, 'cancelled', 'You deleted the application.' from stopped
+    `),
     db()
       .delete(messages)
       .where(and(eq(messages.applicationId, id), eq(messages.userId, user.id))),

@@ -97,3 +97,27 @@ describe("dashboardTitle", () => {
     expect(title([app({ company: "x".repeat(150) })]).length).toBeLessThan(90);
   });
 });
+
+describe("prepared applications and batches", () => {
+  const next = (apps: TrackedApplication[], batches: Parameters<typeof whatIsNext>[3]) => whatIsNext(apps, [], today, batches);
+  it("asks to send what is prepared, from the place where its files are", () => {
+    const items = next([app({ id: "p", stage: "prepared", deadline: "2027-01-12" })], { batches: [], sendFrom: { p: "/prepare/b#p-1" } });
+    expect(items).toMatchObject([{ kind: "send", date: "2027-01-12", title: "Send your application to Northgate", href: "/prepare/b#p-1" }]);
+    expect(next([app({ id: "q", stage: "prepared" })], undefined)).toMatchObject([{ kind: "send", href: "/applications/q" }]);
+  });
+  it("counts the deadline of a prepared application as open", () => {
+    expect(nextDate(app({ stage: "prepared", deadline: "2027-01-12" }))).toBe("2027-01-12");
+    expect(title([app({ stage: "prepared", deadline: "2027-01-08" })])).toBe("The Northgate deadline has passed");
+    expect(title([app({ stage: "prepared" })])).toBe("Your Northgate application is prepared but not sent");
+  });
+  it("lists batches that wait, before what has no date", () => {
+    const batches = [{ batchId: "b", review: 2, waiting: 1, onlyCompany: null }];
+    const items = next([app({ nextAction: "x" })], { batches, sendFrom: {} });
+    expect(items.map((i) => [i.kind, i.title, i.href])).toEqual([
+      ["review", "Review two applications before you approve them", "/prepare/b"],
+      ["resume", "Continue preparing one application", "/prepare/b"],
+      ["action", "x", expect.any(String)],
+    ]);
+    expect(dashboardTitle([], items, today)).toBe("Two applications need your review before you send them");
+  });
+});

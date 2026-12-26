@@ -38,6 +38,10 @@ describe("clear signals", () => {
     ["interview", "Your case interview is on Monday at 10:00."],
     ["interview", "Berikut undangan wawancara untuk posisi Konsultan."],
     ["interview", "Kami mengundang Anda untuk mengikuti sesi wawancara."],
+    ["screening", "Your application is currently under review."],
+    ["screening", "Our recruiters are reviewing your application."],
+    ["screening", "Your profile is now being considered by the hiring team."],
+    ["screening", "Lamaran Anda sedang ditinjau oleh tim kami."],
     ["submitted", "We've received your application."],
     ["submitted", "We’ve received your application."],
     ["submitted", "Thank you for applying to Northgate."],
@@ -155,6 +159,14 @@ describe("current stage", () => {
   });
   it("does not fall back to a weak signal when the clear one is old news", () => {
     expect(read("We have received your application. If selected, you will be invited to interview.", "submitted")).toBeNull();
+  });
+  it("suggests screening after submitting, and never back to it", () => {
+    const body = "Thank you for applying. Your application is under review.";
+    expect(read(body, "submitted")).toMatchObject({ stage: "screening" });
+    expect(read(body, "prepared")).toMatchObject({ stage: "screening" });
+    for (const stage of ["screening", "assessment", "interview", "offer"] as const) expect(read(body, stage)).toBeNull();
+    expect(read("We have received your application and will review it soon.", "submitted")).toBeNull();
+    expect(read("If your application is under review, you will hear from us.", "submitted")).toMatchObject({ confidence: "low" });
   });
   it("can suggest rejected from any active stage", () => {
     expect(read("The position has been filled.", "offer")).toMatchObject({ stage: "rejected" });
