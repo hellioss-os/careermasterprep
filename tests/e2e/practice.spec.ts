@@ -23,7 +23,7 @@ test("the case shows data only when it is earned, survives a refresh, and ends w
 
   await answer(page, "Is the goal to restore profit, and by when?");
   await answer(page, "I would split profit into revenue and costs. Revenue is price times volume by channel, and costs are variable and fixed.");
-  await expect(page.getByText(/Profit statement/).first()).toBeVisible();
+  await expect(page.getByText(/Profit statement/).filter({ visible: true }).first()).toBeVisible();
   const said = await page.getByRole("log").innerText();
   await page.reload();
   await expect(page.getByRole("log")).toHaveText(said, { useInnerText: true });
@@ -49,9 +49,9 @@ test("an assessment keeps answers after a refresh and locks when finished", asyn
   await page.getByRole("button", { name: /start/i }).first().click();
   await page.waitForURL(/\/assessments\/[0-9a-f-]{36}$/);
   const first = page.getByRole("radio").first();
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
   await first.check();
-  await expect(page.getByRole("button", { name: "Question 1, answered" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await saved;
   await page.reload();
   await expect(page.getByRole("button", { name: "Question 1, answered" })).toBeVisible();
   await page.getByRole("button", { name: "Finish", exact: true }).click();

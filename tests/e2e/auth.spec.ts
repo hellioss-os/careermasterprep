@@ -38,10 +38,10 @@ test("signed-out visitors reach no page and no data", async ({ page, request }) 
   }
   for (const path of ["/api/account/export", `/api/documents/${id}`, `/api/cv/${id}/export?format=pdf`]) {
     const response = await request.get(path, { maxRedirects: 0 });
-    expect([307, 401], path).toContain(response.status());
+    expect(response.status(), path).toBe(401);
   }
   const upload = await request.post("/api/documents", { multipart: { file: { name: "cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") } }, maxRedirects: 0 });
-  expect([307, 401, 403]).toContain(upload.status());
+  expect(upload.status()).toBe(401);
 });
 
 test("security headers are set, and health says nothing private", async ({ request }) => {

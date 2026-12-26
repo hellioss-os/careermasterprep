@@ -25,6 +25,8 @@ const config: NextConfig = {
   // Work trees live inside the repository. Without this, Next.js picks the outer lockfile as the root.
   turbopack: { root: import.meta.dirname },
   serverExternalPackages: ["@react-pdf/renderer", "mammoth", "unpdf"],
+  // Read from disk when a PDF is made, so the host has to ship them with that route.
+  outputFileTracingIncludes: { "/api/cv/[id]/export": ["./src/server/cv/fonts/*"] },
   experimental: { serverActions: { bodySizeLimit: "1mb" } },
   async headers() {
     return [

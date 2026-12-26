@@ -5,10 +5,8 @@ test.use({ storageState: OWNER });
 
 test("every main screen fits a 375 px phone", async ({ page }) => {
   await page.goto("/settings");
-  if (await page.getByRole("button", { name: "Add sample data" }).isVisible()) {
-    await page.getByRole("button", { name: "Add sample data" }).click();
-    await expect(page.getByRole("button", { name: "Remove sample data" })).toBeVisible();
-  }
+  await page.getByRole("button", { name: "Add sample data" }).click();
+  await expect(page.getByRole("button", { name: "Remove sample data" })).toBeVisible();
   for (const path of ["/dashboard", "/jobs", "/jobs/new", "/applications", "/applications/new", "/cv", "/interview", "/assessments", "/profile", "/onboarding", "/settings", "/settings/integrations"]) {
     await open(page, path);
     await noSidewaysScroll(page);
@@ -18,7 +16,7 @@ test("every main screen fits a 375 px phone", async ({ page }) => {
     ["/applications", "/applications/"],
   ] as const) {
     await page.goto(list);
-    const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"])`).first().getAttribute("href");
+    const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"])`).filter({ visible: true }).first().getAttribute("href");
     await open(page, href!);
     await noSidewaysScroll(page);
   }
