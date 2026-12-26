@@ -1,0 +1,51 @@
+import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { Market } from "@/lib/domain/mobility";
+
+export const SECTORS = ["consulting", "technology", "finance", "consumer goods", "marketing", "logistics", "energy", "engineering", "health", "research", "public"] as const;
+export type Sector = (typeof SECTORS)[number];
+
+export type Board = {
+  adapter: SourceAdapter;
+  /** The employer's own address on that system. */
+  board: string;
+  company: string;
+  sector: Sector | null;
+  /** YYYY-MM-DD of the day this address was last tested by hand and answered. */
+  verifiedOn: string;
+  /** Ask only for these countries. For groups whose full list is thousands of roles long. */
+  only?: Market[];
+  /**
+   * The exact entry in the UK register of licensed sponsors that is this employer, looked up by a person.
+   * Company names are too alike to be matched by a program: "Stripe Consulting Limited" is not Stripe.
+   */
+  ukRegisterName?: string;
+};
+
+export type FeedPlace = { text: string; /** Name or ISO code, when the feed has a field for it. */ country: string | null };
+
+/** One vacancy as the feed gives it, in one shape for every system. Null means the feed did not say. */
+export type FeedPosting = {
+  externalId: string;
+  title: string;
+  /** Only when the feed serves several employers. */
+  company: string | null;
+  places: FeedPlace[];
+  employmentType: string | null;
+  department: string | null;
+  url: string;
+  /** Plain text. Null when it takes another request, which is made only for relevant vacancies. */
+  description: string | null;
+  postedOn: string | null;
+};
+
+export type FeedResult =
+  | {
+      ok: true;
+      postings: FeedPosting[];
+      /**
+       * How much a missing vacancy means. "all": the feed lists everything, so it is closed. A date: only vacancies
+       * posted after it are sure to be listed. Null: nothing can be concluded.
+       */
+      covers: "all" | string | null;
+    }
+  | { ok: false; problem: string };
