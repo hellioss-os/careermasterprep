@@ -20,6 +20,8 @@ const csp = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The development server would otherwise print what people submit.
+  logging: { serverFunctions: false },
   // Work trees live inside the repository. Without this, Next.js picks the outer lockfile as the root.
   turbopack: { root: import.meta.dirname },
   serverExternalPackages: ["@react-pdf/renderer", "mammoth", "unpdf"],

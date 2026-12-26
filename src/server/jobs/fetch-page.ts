@@ -142,7 +142,9 @@ export async function fetchPage(start: string, options: FetchOptions = {}): Prom
       const addresses = isIP(host) ? [host] : await withSignal(resolve(host), signal);
       if (!addresses[0]) throw new Failure("unreachable");
       if (!addresses.every(isAllowedAddress)) throw new Failure("private_address");
-      const answer = await request(url, addresses[0], signal, maxBytes);
+      // Many serverless hosts have no IPv6 route out.
+      const address = addresses.find((ip) => isIP(ip) === 4) ?? addresses[0];
+      const answer = await request(url, address, signal, maxBytes);
       if ("html" in answer) return { ok: true, url: url.href, html: answer.html };
       url = new URL(answer.redirect, url);
     }
