@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: #f6f8fc;
+  --color-surface: #ffffff;
+  --color-border: #dce3ee;
+  --color-border-input: #8090a6;
+  --color-text: #172b4d;
+  --color-text-muted: #52627a;
+  --color-accent: #2563eb;
+  --color-accent-strong: #1d4fc4;
+  --color-accent-soft: #e8effd;
+  --color-on-accent: #ffffff;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fbeae9;
+  --color-success: #0f7554;
+  --color-success-soft: #e4f4ee;
+  --color-warning: #85560a;
+  --color-warning-soft: #fbf2df;
+  --color-nav: #172b4d;
+  --color-nav-text: #c9d6ea;
+  --color-nav-active: #25406d;
+
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-title: var(--font-source-serif), Georgia, serif;
+
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.625rem;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  .on-nav :focus-visible {
+    outline-color: var(--color-white);
+  }
+  button:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  ::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
