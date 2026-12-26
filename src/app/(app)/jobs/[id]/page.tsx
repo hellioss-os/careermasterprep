@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, SampleBadge } from "@/components/ui/badge";
+import { Badge, EngineBadge, SampleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { AI_UNCONFIGURED, aiStatus } from "@/lib/ai";
@@ -12,6 +12,7 @@ import { STAGE_LABELS, STAGE_TONES } from "@/lib/domain/stages";
 import { currentGates, jobName } from "@/lib/jobs/list";
 import { hasInstructionText } from "@/lib/jobs/text";
 import { countConfirmedFacts, getJobDetail, getOwnedJob } from "@/server/jobs/queries";
+import { SponsorshipEvidence } from "../evidence";
 import { Eligibility, FitReport } from "./fit-report";
 import { DismissedNotice, FitButtons, ManageJob, StartApplication } from "./job-actions";
 
@@ -104,6 +105,11 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </Exhibit>
         <div className="flex min-w-0 flex-col gap-6">
           {fit && <Eligibility gates={gates} />}
+          {job.sponsorship && (
+            <Exhibit title="Sponsorship evidence" source="the vacancy and the official pages linked here, read by fixed rules" actions={<EngineBadge engine="rules" />}>
+              <SponsorshipEvidence sponsorship={job.sponsorship} />
+            </Exhibit>
+          )}
           <FitReport
             fit={fit}
             gates={gates}

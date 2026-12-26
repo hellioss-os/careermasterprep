@@ -4,6 +4,7 @@ import { PreferencesForm } from "@/components/preferences-form";
 import { Button } from "@/components/ui/button";
 import { Exhibit, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
+import { countryOptions } from "@/lib/profile/countries";
 import { hasSampleData } from "@/server/account/sample";
 import { DeleteAccount, SampleData } from "./account-controls";
 
@@ -25,7 +26,7 @@ export default async function SettingsPage() {
       />
       <Exhibit title="Preferences">
         <div className="pt-3">
-          <PreferencesForm profile={user.profile} submitLabel="Save preferences" />
+          <PreferencesForm profile={user.profile} countries={countryOptions()} submitLabel="Save preferences" />
         </div>
       </Exhibit>
       <Exhibit title="Sample data">
