@@ -7,10 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Exhibit, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { formatDate, formatDateTime, todayIn } from "@/lib/dates";
-import { isClosed, STAGE_LABELS, STAGE_TONES } from "@/lib/domain/stages";
+import { isClosed, STAGE_TONES } from "@/lib/domain/stages";
+import { PREPARATION_LABELS } from "@/lib/domain/preparation";
+import { isSent, stageLabel } from "@/lib/tracker/stages";
+import { preparationOf } from "@/server/preparation/queries";
 import { applicationTitle } from "@/lib/tracker/list";
 import { openDeadline } from "@/lib/tracker/next";
-import { getApplication, listCvChoices, listHistory } from "@/server/applications/queries";
+import { getApplication, listCvChoices, listHistory, listPractice } from "@/server/applications/queries";
 import { listMessages } from "@/server/messages/queries";
 import { DueBadge } from "../due-badge";
 import { CvPicker } from "./cv-picker";
@@ -28,11 +31,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const user = await requireUser();
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [found, history, messages, cvChoices] = await Promise.all([
+  const [found, history, messages, cvChoices, practice, preparation] = await Promise.all([
     getApplication(user.id, id),
     listHistory(user.id, id),
     listMessages(user.id, id),
     listCvChoices(user.id),
+    listPractice(user.id, id),
+    preparationOf(user.id, id),
   ]);
   if (!found) notFound();
   const { application: a, job, cv } = found;
@@ -63,7 +68,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         <div className="flex min-w-0 flex-col gap-6">
-          <Exhibit title="Stage" actions={<Badge tone={STAGE_TONES[a.stage]}>{STAGE_LABELS[a.stage]}</Badge>}>
+          <Exhibit title="Stage" actions={<Badge tone={STAGE_TONES[a.stage]}>{stageLabel(a.stage)}</Badge>}>
             <p className="pb-4 text-sm text-text-muted">Recorded {formatDateTime(a.stageChangedAt, timeZone)}</p>
             <StageControl key={a.stage} id={id} stage={a.stage} today={today} />
           </Exhibit>
@@ -91,7 +96,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   "Not stated"
                 )}
               </Detail>
-              {a.stage !== "preparing" && <Detail label="Submitted">{a.submittedOn ? formatDate(a.submittedOn) : "Date not recorded"}</Detail>}
+              <Detail label="Submitted">{!isSent(a.stage) ? "Not sent yet" : a.submittedOn ? formatDate(a.submittedOn) : "Date not recorded"}</Detail>
+              {preparation && (
+                <Detail label="Documents">
+                  <Link href={`/prepare/${preparation.batchId}#p-${preparation.id}`} className={link}>
+                    {PREPARATION_LABELS[preparation.status]}
+                  </Link>
+                </Detail>
+              )}
               <Detail label="Location">{a.location || "Not stated"}</Detail>
               <Detail label="Job post">
                 {job ? (
@@ -120,6 +132,27 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 <Link href={job ? `/cv?job=${job.id}` : "/cv"} className={`${link} flex min-h-11 items-center lg:min-h-8`}>
                   {job ? "Tailor a CV for this job" : cvChoices.length > 0 ? "See all CVs" : "Add a CV"}
                 </Link>
+              </div>
+            </div>
+          </Exhibit>
+          <Exhibit title="Practice for this role" source={practice.length ? "interviews you started for this application" : undefined}>
+            <div className="flex flex-col text-sm">
+              {practice.length === 0 && <p className="text-text-muted">No interview practised for this application yet.</p>}
+              {practice.map((p) => (
+                <Link key={p.id} href={`/interview/${p.id}`} className={`${link} flex min-h-11 items-center lg:min-h-8`}>
+                  {p.kind === "case" ? "Case interview" : "Behavioural interview"}, {formatDate(todayIn(timeZone, p.createdAt))}
+                  {p.status === "active" && ", not finished"}
+                </Link>
+              ))}
+              <div className="flex flex-wrap gap-x-4">
+                <Link href={`/interview?application=${id}`} className={`${link} flex min-h-11 items-center lg:min-h-8`}>
+                  Practise an interview
+                </Link>
+                {a.stage === "assessment" && (
+                  <Link href="/assessments" className={`${link} flex min-h-11 items-center lg:min-h-8`}>
+                    Practise a test
+                  </Link>
+                )}
               </div>
             </div>
           </Exhibit>

@@ -85,6 +85,18 @@ const SIGNALS: { stage: Stage; patterns: RegExp[] }[] = [
     ),
   },
   {
+    stage: "screening",
+    patterns: phrases(
+      "(?:is|are) (?:now |currently |still )?under (?:review|consideration)\\b",
+      "(?:is|are) (?:now |currently |still )?being (?:reviewed|considered|screened)\\b",
+      "(?:are|is|have started|has started|started) (?:now |currently |still )?(?:reviewing|screening|considering) (?:your|all|the) (?:application|cv|resume|profile)s?\\b",
+      "(?:pre-?|initial |application )screening (?:stage|phase|process|round)\\b",
+      `lamaran ${you} (?:sedang|masih|kini) (?:dalam |kami |di)?(?:proses |tahap )?(?:tinjau|ditinjau|seleksi|review|peninjauan|proses)\\b`,
+      "sedang (?:kami )?(?:tinjau|meninjau|mereview|menyeleksi)\\b",
+      "tahap (?:seleksi administrasi|penyaringan|screening)\\b",
+    ),
+  },
+  {
     stage: "submitted",
     patterns: phrases(
       "received your application\\b",
@@ -185,7 +197,7 @@ function findIn(original: string, patterns: RegExp[], stage: Stage, inherited: b
       const stillToDo = stage === "assessment" && STILL_TO_DO.test(before);
       if (stage !== "rejected" && !stillToDo) {
         if (NEGATED.test(before)) continue;
-        if ((stage === "assessment" || stage === "interview") && FINISHED.test(before)) continue;
+        if ((stage === "assessment" || stage === "interview" || stage === "screening") && FINISHED.test(before)) continue;
       }
       const unsure =
         inherited ||

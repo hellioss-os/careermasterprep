@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { formatDate, todayIn } from "@/lib/dates";
-import { ACTIVE_STAGES, STAGE_LABELS } from "@/lib/domain/stages";
+import { ACTIVE_STAGES } from "@/lib/domain/stages";
 import { countStages, sourceLine } from "@/lib/tracker/list";
+import { stageLabel } from "@/lib/tracker/stages";
 import { dashboardTitle, whatIsNext, type NextItem } from "@/lib/tracker/next";
 import { getDashboard } from "@/server/applications/queries";
 import { DueBadge } from "../applications/due-badge";
@@ -20,8 +21,8 @@ export default async function DashboardPage() {
   const user = await requireUser();
   const data = await getDashboard(user.id);
   const today = todayIn(user.profile.timeZone);
-  const items = whatIsNext(data.applications, data.suggestions, today);
-  const isNew = data.applications.length === 0;
+  const items = whatIsNext(data.applications, data.suggestions, today, data);
+  const isNew = data.applications.length === 0 && data.batches.length === 0;
 
   return (
     <div className="flex flex-col gap-6 wrap-anywhere">
@@ -48,11 +49,11 @@ export default async function DashboardPage() {
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          {isNew ? <FirstSteps hasJob={data.hasJob} hasDocument={data.hasDocument} /> : <WhatIsNext items={items} today={today} source={sourceLine(data.applications)} />}
+          {isNew ? <FirstSteps hasJob={data.hasJob} hasDocument={data.hasDocument} /> : <WhatIsNext items={items} today={today} source={data.batches.length ? `${sourceLine(data.applications)}, and jobs you chose to prepare` : sourceLine(data.applications)} />}
           {(!isNew || data.savedJobs.length > 0) && <SavedJobs jobs={data.savedJobs} today={today} />}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          {!isNew && <Pipeline applications={data.applications} />}
+          {!isNew && <Pipeline applications={data.applications} saved={data.savedCount} />}
           <Practice sessions={data.sessions} timeZone={user.profile.timeZone} />
         </div>
       </div>
@@ -116,7 +117,7 @@ function WhatIsNext({ items, today, source }: { items: NextItem[]; today: string
                   {item.title}
                 </Link>
                 <span className="flex flex-wrap items-center gap-2 text-text-muted">
-                  {item.kind === "action" ? `${item.roleTitle}, ${item.company}` : item.roleTitle}
+                  {item.kind === "action" ? `${item.roleTitle}, ${item.company}` : item.roleTitle || "Prepared together in one batch"}
                   {item.isSample && <SampleBadge />}
                 </span>
               </div>
@@ -125,6 +126,13 @@ function WhatIsNext({ items, today, source }: { items: NextItem[]; today: string
                   <>
                     <Badge tone="warning">Needs your answer</Badge>
                     <EngineBadge engine="rules" />
+                  </>
+                ) : item.kind === "review" || item.kind === "resume" ? (
+                  <Badge tone="warning">{item.kind === "review" ? "Needs your review" : "Paused"}</Badge>
+                ) : item.kind === "send" ? (
+                  <>
+                    <Badge tone="warning">Not sent yet</Badge>
+                    {item.date && <DueBadge day={item.date} today={today} />}
                   </>
                 ) : item.date ? (
                   <DueBadge day={item.date} today={today} />
@@ -147,18 +155,19 @@ function WhatIsNext({ items, today, source }: { items: NextItem[]; today: string
   );
 }
 
-function Pipeline({ applications }: { applications: Parameters<typeof countStages>[0] & Parameters<typeof sourceLine>[0] }) {
+function Pipeline({ applications, saved }: { applications: Parameters<typeof countStages>[0] & Parameters<typeof sourceLine>[0]; saved: number }) {
   const counts = countStages(applications);
-  const most = Math.max(1, ...ACTIVE_STAGES.map((s) => counts[s]));
+  const steps = [{ label: "Saved jobs", count: saved, href: "/jobs" }, ...ACTIVE_STAGES.map((s) => ({ label: stageLabel(s), count: counts[s], href: `/applications?stage=${s}` }))];
+  const most = Math.max(1, ...steps.map((s) => s.count));
   return (
-    <Exhibit title="Active applications by stage" source={sourceLine(applications)}>
+    <Exhibit title="From saved to offer" source={`${sourceLine(applications)}, and your saved jobs`}>
       <ul className="flex flex-col">
-        {ACTIVE_STAGES.map((stage) => (
-          <li key={stage}>
-            <Link href={`/applications?stage=${stage}`} className="grid min-h-11 grid-cols-[6rem_1fr_1.5rem] items-center gap-3 rounded-sm text-sm hover:bg-bg">
-              <span>{STAGE_LABELS[stage]}</span>
-              <span className="h-6 rounded-sm bg-accent" style={{ width: `${(counts[stage] / most) * 100}%` }} aria-hidden />
-              <span className="text-right font-semibold tabular-nums">{counts[stage]}</span>
+        {steps.map(({ label, count, href }) => (
+          <li key={href}>
+            <Link href={href} className="grid min-h-11 grid-cols-[8.5rem_1fr_1.5rem] items-center gap-3 rounded-sm text-sm hover:bg-bg">
+              <span>{label}</span>
+              <span className="h-6 rounded-sm bg-accent" style={{ width: `${(count / most) * 100}%` }} aria-hidden />
+              <span className="text-right font-semibold tabular-nums">{count}</span>
             </Link>
           </li>
         ))}
@@ -232,8 +241,12 @@ function Practice({ sessions, timeZone }: { sessions: Awaited<ReturnType<typeof 
           <li key={s.id} className="flex flex-col items-start gap-1 px-4 py-3 text-sm lg:px-6">
             <Link href={`/interview/${s.id}`} className={rowLink}>
               {s.kind === "case" ? "Case interview" : "Behavioural interview"}
-              {s.company && ` for ${s.company}`}
             </Link>
+            {s.company && s.applicationId && (
+              <Link href={`/applications/${s.applicationId}`} className="flex min-h-11 items-center underline lg:min-h-0">
+                For your {s.company} application
+              </Link>
+            )}
             <p className="text-text-muted">
               {s.overall !== null && s.scores
                 ? `${s.overall.toFixed(1)} out of 5, across ${s.scores.length} ${s.scores.length === 1 ? "criterion" : "criteria"} in this one session`

@@ -14,7 +14,7 @@ describeDb("dashboard data", () => {
   afterAll(() => Promise.all([owner.cleanup(), stranger.cleanup()]));
 
   it("is empty for a new account", async () => {
-    expect(await getDashboard(owner.id)).toEqual({ applications: [], suggestions: [], savedJobs: [], sessions: [], hasJob: false, hasDocument: false });
+    expect(await getDashboard(owner.id)).toEqual({ applications: [], suggestions: [], savedJobs: [], savedCount: 0, batches: [], sendFrom: {}, sessions: [], hasJob: false, hasDocument: false });
   });
 
   it("brings the person's own records together and nobody else's", async () => {
@@ -36,6 +36,7 @@ describeDb("dashboard data", () => {
 
     const mine = await getDashboard(owner.id);
     expect(mine.savedJobs.map((j) => j.id)).toEqual([open!.id]);
+    expect(mine.savedCount).toBe(1);
     expect(mine.suggestions).toEqual([{ messageId, applicationId, stage: "interview" }]);
     expect(mine.sessions).toMatchObject([{ id: session!.id, company: "Acme", engine: "rules" }]);
     expect(mine.sessions[0]!.overall).toBeCloseTo(3.4);

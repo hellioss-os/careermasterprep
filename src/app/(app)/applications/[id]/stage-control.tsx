@@ -5,15 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page";
-import { isClosed, STAGE_LABELS, STAGES, type Stage } from "@/lib/domain/stages";
+import { isClosed, STAGES, type Stage } from "@/lib/domain/stages";
 import { usualNextStage } from "@/lib/tracker/list";
+import { stageLabel } from "@/lib/tracker/stages";
 import { correctStage, moveStage } from "@/server/applications/actions";
 import { SubmittedDialog } from "./submitted-dialog";
 
 function StageOptions({ except }: { except: Stage }) {
   return STAGES.filter((s) => s !== except).map((s) => (
     <option key={s} value={s}>
-      {STAGE_LABELS[s]}
+      {stageLabel(s)}
     </option>
   ));
 }
@@ -73,7 +74,7 @@ function FixMistake({ id, stage }: { id: string; stage: Stage }) {
       <DialogTrigger asChild>
         <Button variant="ghost">Fix a mistake</Button>
       </DialogTrigger>
-      <DialogContent title="Fix the stage" description={`It is at ${STAGE_LABELS[stage]} now. The history keeps the old entry and adds your correction.`}>
+      <DialogContent title="Fix the stage" description={`It is at ${stageLabel(stage)} now. The history keeps the old entry and adds your correction.`}>
         <form
           method="post"
           className="flex flex-col gap-4"

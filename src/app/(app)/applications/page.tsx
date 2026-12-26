@@ -8,20 +8,21 @@ import { EmptyState, Exhibit, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { formatDate, todayIn } from "@/lib/dates";
 import { ACTIVE_STAGES, isClosed, STAGE_LABELS, STAGE_TONES } from "@/lib/domain/stages";
+import { stageLabel } from "@/lib/tracker/stages";
 import { countStages, listHref, listTitle, parseListState, selectApplications, sourceLine, type ListedApplication, type ListState, type StageFilter } from "@/lib/tracker/list";
 import { openActionDate, openDeadline } from "@/lib/tracker/next";
 import { cn } from "@/lib/utils";
-import { listApplications } from "@/server/applications/queries";
+import { countSavedJobs, listApplications } from "@/server/applications/queries";
 import { DueBadge } from "./due-badge";
 
 export const metadata: Metadata = { title: "Applications" };
 
 const FILTER_LABELS = { active: "Active", ...STAGE_LABELS, closed: "Closed", all: "All" } satisfies Record<StageFilter, string>;
-const FILTERS: StageFilter[] = ["active", ...ACTIVE_STAGES, "closed", "all"];
+const GROUPS = ["active", "closed", "all"] as const satisfies StageFilter[];
 
 export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const [params, applications] = await Promise.all([searchParams, listApplications(user.id)]);
+  const [params, applications, saved] = await Promise.all([searchParams, listApplications(user.id), countSavedJobs(user.id)]);
   const state = parseListState(params);
   const today = todayIn(user.profile.timeZone);
   const shown = selectApplications(applications, state);
@@ -31,9 +32,14 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
       <PageHeader
         title={listTitle(applications, today)}
         actions={
-          <Button asChild>
-            <Link href="/applications/new">Add application</Link>
-          </Button>
+          <>
+            <Button asChild>
+              <Link href="/applications/new">Add application</Link>
+            </Button>
+            <Button variant="secondary" asChild>
+              <Link href="/prepare">Prepare several</Link>
+            </Button>
+          </>
         }
       />
       {applications.length === 0 ? (
@@ -51,7 +57,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
         </Exhibit>
       ) : (
         <>
-          <StageSummary applications={applications} state={state} />
+          <StageSummary applications={applications} saved={saved} state={state} />
           <Exhibit title={state.q ? `Results for “${state.q}”` : resultHeading(state.stage)} source={sourceLine(shown.length ? shown : applications)} flush className="wrap-anywhere" actions={<SortLinks state={state} />}>
             <Form action="/applications" role="search" className="flex gap-2 px-4 pb-4 lg:px-6">
               {state.stage !== "active" && <input type="hidden" name="stage" value={state.stage} />}
@@ -70,31 +76,49 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
 }
 
 const resultHeading = (stage: StageFilter) =>
-  stage === "all" ? "All applications" : stage === "active" || stage === "closed" ? `${FILTER_LABELS[stage]} applications` : `At ${STAGE_LABELS[stage]}`;
+  stage === "all" ? "All applications" : stage === "active" || stage === "closed" ? `${FILTER_LABELS[stage]} applications` : stage === "prepared" ? "Prepared, not sent yet" : `At ${STAGE_LABELS[stage]}`;
 
-function StageSummary({ applications, state }: { applications: ListedApplication[]; state: ListState }) {
+const tile = "flex h-full flex-col-reverse justify-end border-b-2 px-2 py-2 -outline-offset-2 sm:px-3";
+
+function StageSummary({ applications, saved, state }: { applications: ListedApplication[]; saved: number; state: ListState }) {
   const counts = countStages(applications);
   // Accepted, rejected and withdrawn are reached by link only. Mark their group as the current one.
-  const current = FILTERS.includes(state.stage) ? state.stage : "closed";
+  const current = (ACTIVE_STAGES as readonly StageFilter[]).includes(state.stage) || (GROUPS as readonly StageFilter[]).includes(state.stage) ? state.stage : "closed";
   return (
-    <nav aria-label="Filter by stage">
-      <ul className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-8">
-        {FILTERS.map((filter) => (
-          <li key={filter}>
+    <nav aria-label="Filter by stage" className="flex flex-col gap-2">
+      <ul className="flex flex-wrap gap-1">
+        {GROUPS.map((group) => (
+          <li key={group}>
             <Link
-              href={listHref({ ...state, stage: filter })}
-              aria-current={filter === current ? "true" : undefined}
-              className={cn(
-                "flex h-full flex-col-reverse border-b-2 px-2 py-2 -outline-offset-2 sm:px-3",
-                filter === current ? "border-accent bg-accent-soft text-accent-strong" : "border-transparent bg-surface hover:bg-bg",
-              )}
+              href={listHref({ ...state, stage: group })}
+              aria-current={group === current ? "true" : undefined}
+              className={cn("flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm lg:min-h-8", group === current ? "bg-accent-soft font-semibold text-accent-strong" : "text-text-muted hover:bg-surface")}
             >
-              <span className={cn("text-xs", filter === current ? "font-semibold" : "text-text-muted")}>{FILTER_LABELS[filter]}</span>
-              <span className="text-lg font-semibold tabular-nums">{counts[filter]}</span>
+              {FILTER_LABELS[group]} <span className="font-semibold tabular-nums">{counts[group]}</span>
             </Link>
           </li>
         ))}
       </ul>
+      <ol className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-8">
+        <li>
+          <Link href="/jobs" className={cn(tile, "border-transparent bg-surface hover:bg-bg")}>
+            <span className="text-xs text-text-muted">Saved jobs</span>
+            <span className="text-lg font-semibold tabular-nums">{saved}</span>
+          </Link>
+        </li>
+        {ACTIVE_STAGES.map((stage) => (
+          <li key={stage}>
+            <Link
+              href={listHref({ ...state, stage })}
+              aria-current={stage === current ? "true" : undefined}
+              className={cn(tile, stage === current ? "border-accent bg-accent-soft text-accent-strong" : "border-transparent bg-surface hover:bg-bg")}
+            >
+              <span className={cn("text-xs", stage === current ? "font-semibold" : "text-text-muted")}>{stageLabel(stage)}</span>
+              <span className="text-lg font-semibold tabular-nums">{counts[stage]}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
     </nav>
   );
 }
@@ -137,7 +161,7 @@ function NothingFound({ state }: { state: ListState }) {
 }
 
 function Rows({ applications, today }: { applications: ListedApplication[]; today: string }) {
-  const stageBadge = (a: ListedApplication) => <Badge tone={STAGE_TONES[a.stage]}>{STAGE_LABELS[a.stage]}</Badge>;
+  const stageBadge = (a: ListedApplication) => <Badge tone={STAGE_TONES[a.stage]}>{stageLabel(a.stage)}</Badge>;
   return (
     <>
       <ul className="divide-y divide-border border-t border-border xl:hidden">
@@ -178,7 +202,7 @@ function Rows({ applications, today }: { applications: ListedApplication[]; toda
             <th className="w-1/4">Role</th>
             <th>Company</th>
             <th>Location</th>
-            <th className="w-28">Stage</th>
+            <th className="w-44">Stage</th>
             <th className="w-1/4">Next action</th>
             <th className="w-36">Deadline</th>
           </tr>
