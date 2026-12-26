@@ -10,10 +10,13 @@ export type Extraction = { text: string | null; pageCount: number | null; error:
 
 const tidy = (s: string) =>
   s
+    .slice(0, 2 * MAX_TEXT)
     .replace(/\r\n?/g, "\n")
     .replace(/[^\t\n\P{Cc}]|\p{Cs}/gu, "")
     .replace(/\u00a0/g, " ")
-    .replace(/[ \t]+$/gm, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 

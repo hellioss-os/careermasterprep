@@ -15,7 +15,7 @@ type Params = Record<string, string | string[] | undefined>;
 export function readFilters(params: Params): JobFilters {
   const one = (key: string) => [params[key]].flat()[0] ?? "";
   const status = JOB_STATUSES.find((s) => s === one("status")) ?? "saved";
-  return { status, q: one("q").trim().slice(0, 100), sort: Object.hasOwn(SORTS, one("sort")) ? (one("sort") as Sort) : "deadline" };
+  return { status, q: one("q").replaceAll("\0", "").trim().slice(0, 100), sort: Object.hasOwn(SORTS, one("sort")) ? (one("sort") as Sort) : "deadline" };
 }
 
 export function filterHref(filters: JobFilters, change: Partial<JobFilters> = {}): string {

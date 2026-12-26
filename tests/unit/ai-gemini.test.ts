@@ -82,7 +82,7 @@ it("does not retry a used-up quota", async () => {
   expect(requests).toHaveLength(1);
 });
 
-it("removes interview quotes the candidate never said", async () => {
+it("drops interview scores whose quote the candidate never said", async () => {
   const score = (turn: number, quote: string) => ({ criterion: "Structure", score: 3, comment: "c", turn, quote, nextStep: "n" });
   replies = [{ json: { overall: 3, summary: "s", scores: [score(1, "split profit"), score(1, "I raised revenue 40%"), score(0, "Welcome")] } }];
   const { scores } = await ai.scoreInterview({
@@ -93,7 +93,7 @@ it("removes interview quotes the candidate never said", async () => {
       { position: 1, role: "candidate", content: "I would split profit into revenue and cost." },
     ],
   });
-  expect(scores.map((s) => s.turn)).toEqual([1, null, null]);
+  expect(scores.map((s) => s.turn)).toEqual([1]);
 });
 
 it("treats an empty quote as unsupported", () => {

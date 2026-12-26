@@ -1,6 +1,6 @@
 import type { FactInput } from "@/lib/ai/types";
 import type { CvContent, CvEntry, TruthIssue } from "@/lib/domain/cv";
-import { EXPECTED, isUnfinished, sameDates } from "./dates";
+import { EXPECTED, isUnfinished, mayBeUnfinished, sameDates } from "./dates";
 import { numbersIn, numbersNotIn } from "./numbers";
 import { hasWord, isSkillWord, knowsSkill, levelsIn, skillsIn, splitSkills } from "./skills";
 
@@ -67,23 +67,26 @@ function copiedRun(text: string, job: TruthJob, sources: string): string | null 
   const post = words(job.description);
   const own = ` ${words(sources).join(" ")} `;
   const names = new Set([...words(job.title ?? ""), ...words(job.company ?? "")]);
-  const starts = new Map<string, number[]>();
-  post.forEach((w, i) => starts.set(w, [...(starts.get(w) ?? []), i]));
-  let best: string[] = [];
-  let bestCount = 0;
-  for (let i = 0; i < claim.length; i++) {
-    for (const j of starts.get(claim[i]!) ?? []) {
-      let n = 0;
-      while (i + n < claim.length && post[j + n] === claim[i + n]) n++;
-      const run = claim.slice(i, i + n);
-      const count = run.filter((w) => !names.has(w) && !isSkillWord(w)).length;
-      if (count > bestCount && !own.includes(` ${run.join(" ")} `)) {
-        best = run;
-        bestCount = count;
-      }
-    }
-  }
-  return bestCount >= 5 ? best.join(" ") : null;
+  let best: string | null = null;
+  let bestCount = 4;
+  // For each word of the post: how long a shared run ends there, and how many of its words count.
+  let previous = { length: new Uint32Array(post.length + 1), counted: new Uint32Array(post.length + 1) };
+  claim.forEach((word, i) => {
+    const counts = names.has(word) || isSkillWord(word) ? 0 : 1;
+    const row = { length: new Uint32Array(post.length + 1), counted: new Uint32Array(post.length + 1) };
+    post.forEach((other, j) => {
+      if (other !== word) return;
+      row.length[j + 1] = previous.length[j]! + 1;
+      row.counted[j + 1] = previous.counted[j]! + counts;
+      if (row.counted[j + 1]! <= bestCount) return;
+      const run = claim.slice(i + 1 - row.length[j + 1]!, i + 1).join(" ");
+      if (own.includes(` ${run} `)) return;
+      best = run;
+      bestCount = row.counted[j + 1]!;
+    });
+    previous = row;
+  });
+  return best;
 }
 
 /** True for a claim with nothing in it. Such lines are not checked and not exported. */
@@ -147,6 +150,9 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
       if (unfinished && FINISHED.test(text) && !EXPECTED.test(text)) {
         add("block", "unfinished_not_marked", targetId, `This reads as if “${unfinished.title}” is finished. Add “Expected” with the date, or “In progress”.`);
       }
+
+      const unsure = [...cited, ...context.entryFacts].find((f) => f.kind === "education" && mayBeUnfinished(f.endDate, today));
+      if (!unfinished && unsure && FINISHED.test(text) && !EXPECTED.test(text)) add("warn", "unfinished_not_marked", targetId, askFinished(unsure));
 
       for (const { word, claim, fact } of STRONG) {
         const said = claim.exec(text)?.[0];
@@ -224,6 +230,8 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
           const marked = EXPECTED.test([entry.heading, entry.organization, entry.dates].join(" "));
           if (study && !marked) {
             add("block", "unfinished_not_marked", entry.id, `“${study.title}” is not finished. Write “Expected” before the end date, or “In progress”, for example “${suggestStudyDates(study)}”.`);
+          } else if (!study && !marked && cited.some((f) => f.kind === "education" && mayBeUnfinished(f.endDate, today))) {
+            add("warn", "unfinished_not_marked", entry.id, askFinished(cited.find((f) => f.kind === "education")!));
           } else if (!study && STUDY_HEADING.test(section.title) && !marked && isUnfinished(entry.dates, today)) {
             add("block", "unfinished_not_marked", entry.id, "This study has not finished yet. Write “Expected” before the end date, or “In progress”.");
           }
@@ -238,6 +246,8 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
   }
   return issues;
 }
+
+const askFinished = (f: FactInput) => `“${f.title}” ends about now. If you have not finished it, write “Expected” before the date.`;
 
 /** The dates of an unfinished degree, written the way the check asks for. */
 export function suggestStudyDates(f: Pick<FactInput, "startDate" | "endDate">): string {

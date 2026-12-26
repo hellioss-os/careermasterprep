@@ -7,6 +7,7 @@ import { STAGE_LABELS } from "@/lib/domain/stages";
 import { UserError } from "@/lib/errors";
 import { canSuggest, classifyMessage } from "@/lib/messages/classify";
 import { changeStage, getOwnedApplication } from "@/server/applications/core";
+import { checkSubmittedOn } from "@/server/applications/service";
 import type { approveSuggestionSchema, newMessageSchema } from "./schemas";
 
 type Actor = { id: string; timeZone: string };
@@ -40,7 +41,7 @@ export async function addMessage(user: Actor, input: z.output<typeof newMessageS
   return id;
 }
 
-export async function approveSuggestion(user: Actor, { id, from, submittedByMe }: z.output<typeof approveSuggestionSchema>) {
+export async function approveSuggestion(user: Actor, { id, from, submittedByMe, submittedOn }: z.output<typeof approveSuggestionSchema>) {
   const [message] = await db().select().from(messages).where(owned(user.id, id));
   if (!message?.applicationId || !message.suggestedStage) throw new UserError("That suggestion no longer exists.");
   if (message.suggestionStatus !== "pending") throw new UserError("You have already answered this suggestion. Reload the page to see the latest.");
@@ -49,9 +50,10 @@ export async function approveSuggestion(user: Actor, { id, from, submittedByMe }
     throw new UserError(`This application is already at ${STAGE_LABELS[from]}, so the suggestion no longer applies.`);
   }
   if (to === "submitted" && !submittedByMe) throw new UserError("Confirm that you submitted it yourself. MasterPrep does not submit applications.");
+  checkSubmittedOn(user, submittedOn ?? null);
   // The move comes first: changeStage lets only one of two clicks through. If the second write fails, the
   // suggestion stays pending but can no longer apply, because the stage has already moved.
-  await changeStage(user, { applicationId: message.applicationId, from, to, messageId: id });
+  await changeStage(user, { applicationId: message.applicationId, from, to, messageId: id, submittedOn: to === "submitted" ? submittedOn : undefined });
   await db().update(messages).set({ suggestionStatus: "accepted" }).where(owned(user.id, id));
 }
 

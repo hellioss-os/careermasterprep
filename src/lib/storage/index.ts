@@ -1,5 +1,5 @@
 import "server-only";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { UserError } from "@/lib/errors";
 import { env } from "@/lib/env";
 
@@ -24,7 +24,8 @@ function connect() {
 }
 
 /** Keys start with the owner's id. Callers must still check ownership in the database first. */
-export const documentKey = (userId: string, documentId: string) => `users/${userId}/${documentId}`;
+const ownerPrefix = (userId: string) => `users/${userId}/`;
+export const documentKey = (userId: string, documentId: string) => `${ownerPrefix(userId)}${documentId}`;
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {
   const s3 = connect();
@@ -41,4 +42,14 @@ export async function getObject(key: string): Promise<Uint8Array> {
 export async function deleteObject(key: string) {
   const s3 = connect();
   await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key }));
+}
+
+/** Everything stored for one person, including files whose database row was never written. */
+export async function deleteAllObjects(userId: string) {
+  const s3 = connect();
+  for (;;) {
+    const { Contents = [] } = await s3.client.send(new ListObjectsV2Command({ Bucket: s3.bucket, Prefix: ownerPrefix(userId) }));
+    if (!Contents.length) return;
+    await Promise.all(Contents.map(({ Key }) => deleteObject(Key!)));
+  }
 }

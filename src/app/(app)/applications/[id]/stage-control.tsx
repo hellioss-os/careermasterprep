@@ -19,7 +19,7 @@ function StageOptions({ except }: { except: Stage }) {
 }
 
 /** Give this a key of the current stage, so a finished move resets it. */
-export function StageControl({ id, stage }: { id: string; stage: Stage }) {
+export function StageControl({ id, stage, today }: { id: string; stage: Stage; today: string }) {
   const [to, setTo] = useState<Stage>(usualNextStage(stage) ?? "preparing");
   const [asking, setAsking] = useState(false);
   const move = useAction(moveStage, () => setAsking(false));
@@ -54,7 +54,7 @@ export function StageControl({ id, stage }: { id: string; stage: Stage }) {
         <FixMistake id={id} stage={stage} />
       </form>
       {move.error && !asking && <Notice tone="danger">{move.error}</Notice>}
-      <SubmittedDialog open={asking} onOpenChange={setAsking} pending={move.pending} error={move.error} onConfirm={() => move.run({ id, from: stage, to: "submitted", submittedByMe: true })} />
+      <SubmittedDialog open={asking} onOpenChange={setAsking} pending={move.pending} error={move.error} today={today} onConfirm={(submittedOn) => move.run({ id, from: stage, to: "submitted", submittedByMe: true, submittedOn })} />
     </div>
   );
 }

@@ -15,11 +15,11 @@ export default async function EditApplicationPage({ params }: { params: Promise<
   const { id } = await params;
   const found = z.uuid().safeParse(id).success ? await getApplication(user.id, id) : null;
   if (!found) notFound();
-  const { company, roleTitle, location, deadline, nextAction, nextActionDue, submittedOn, notes, stage } = found.application;
+  const { company, roleTitle, location, deadline, nextAction, nextActionDue, submittedOn, notes, stage, updatedAt } = found.application;
   return (
     <div className="flex flex-col gap-6 wrap-anywhere">
       <PageHeader title={`Edit your ${shortName(company)} application`} lead="To change the stage, go back to the application. Stage changes are kept in its history." />
-      <ApplicationForm today={todayIn(user.profile.timeZone)} application={{ id, company, roleTitle, location, deadline, nextAction, nextActionDue, submittedOn, notes, stage }} />
+      <ApplicationForm today={todayIn(user.profile.timeZone)} application={{ id, company, roleTitle, location, deadline, nextAction, nextActionDue, submittedOn, notes, stage, updatedAt }} />
     </div>
   );
 }

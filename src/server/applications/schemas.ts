@@ -24,17 +24,24 @@ const dateNeedsAction = (v: Dates) => !v.nextActionDue || v.nextAction !== "";
 const needsAction = { path: ["nextAction"], message: "Say what is due on that date." };
 
 export const newApplicationSchema = z.object({ ...details, stage: z.enum(STAGES) }).refine(dateNeedsAction, needsAction);
-export const editApplicationSchema = z.object({ ...details, id: z.uuid() }).refine(dateNeedsAction, needsAction);
+/** `submittedOn` is left out when the form did not show it, so it stays as it is. */
+export const editApplicationSchema = z
+  .object({ ...details, submittedOn: dayField.optional(), id: z.uuid(), updatedAt: z.iso.datetime() })
+  .refine(dateNeedsAction, needsAction);
 export const nextActionSchema = z
   .object({ id: z.uuid(), nextAction: details.nextAction, nextActionDue: dayField })
   .refine(dateNeedsAction, needsAction);
 export const applicationIdSchema = z.object({ id: z.uuid() });
+/** The action as the page showed it, so a stale page cannot tick off a newer one. */
+export const doneSchema = z.object({ id: z.uuid(), nextAction: z.string().max(300) });
 export const moveStageSchema = z.object({
   id: z.uuid(),
   from: z.enum(STAGES),
   to: z.enum(STAGES),
   /** The person ticked that they sent the application themselves. */
   submittedByMe: z.boolean().default(false),
+  /** Empty when they do not remember. */
+  submittedOn: dayField.optional(),
 });
 export const correctStageSchema = z.object({
   id: z.uuid(),

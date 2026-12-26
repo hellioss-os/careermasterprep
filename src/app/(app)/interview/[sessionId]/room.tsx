@@ -53,7 +53,8 @@ export function Room({ initial, provenance }: { initial: SessionView; provenance
   const send = useAction(sendAnswer, (result) => {
     setView(result.view);
     if (!result.saved) setProblem("This interview moved on in another tab, so your answer was not sent. Your text is still in the box.");
-    else if (sent.current !== HINT_REQUEST) write("");
+    // Anything typed while the answer was on its way is the start of the next one.
+    else if (sent.current !== HINT_REQUEST && box.current?.value === sent.current) write("");
   });
   const finish = useAction(finishInterview, () => router.refresh());
   const submit = (content: string) => {

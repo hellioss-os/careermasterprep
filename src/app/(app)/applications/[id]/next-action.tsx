@@ -17,7 +17,7 @@ export function NextAction({ id, nextAction, nextActionDue, children }: { id: st
       <div className="flex flex-col gap-3">
         {children}
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" pending={done.pending} onClick={() => done.run({ id })}>
+          <Button variant="secondary" size="sm" pending={done.pending} onClick={() => done.run({ id, nextAction })}>
             {done.pending ? "Marking…" : "Mark as done"}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>

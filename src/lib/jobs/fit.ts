@@ -13,7 +13,7 @@ export type Assessment = { score: number | null; coverage: number; dimensions: F
 const recordText = (f: FactInput) => `${f.title}. ${f.organization}. ${f.detail}`;
 
 /** The fact in the person's own words, cut to the part that matters. */
-function factText(fact: FactInput, pattern?: RegExp): string {
+export function factText(fact: FactInput, pattern?: RegExp): string {
   const name = [fact.title, fact.organization].filter(Boolean).join(", ");
   const at = pattern ? fact.detail.search(pattern) : 0;
   const detail = fact.detail.replace(/\s+/g, " ").trim();

@@ -127,10 +127,8 @@ export function createGeminiProvider(options: { apiKey: string; model: string; b
       const turns = new Map(input.transcript.filter((t) => t.role === "candidate").map((t) => [t.position, t.content]));
       return {
         ...result,
-        scores: result.scores.map((s) => {
-          const said = s.turn === null ? undefined : turns.get(s.turn);
-          return said && isVerbatim(s.quote, said) ? s : { ...s, turn: null, quote: "" };
-        }),
+        // A score whose quote the candidate never said rests on nothing.
+        scores: result.scores.filter((s) => s.turn !== null && isVerbatim(s.quote, turns.get(s.turn) ?? "")),
       };
     },
   };

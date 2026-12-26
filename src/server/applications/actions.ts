@@ -6,6 +6,7 @@ import type { CurrentUser } from "@/lib/auth/user";
 import {
   applicationIdSchema,
   correctStageSchema,
+  doneSchema,
   editApplicationSchema,
   linkCvSchema,
   moveStageSchema,
@@ -38,8 +39,8 @@ export const setNextAction = userAction(nextActionSchema, async function setNext
   refresh();
 });
 
-export const completeNextAction = userAction(applicationIdSchema, async function completeNextAction({ id }, user) {
-  await service.completeNextAction(actor(user), id);
+export const completeNextAction = userAction(doneSchema, async function completeNextAction(input, user) {
+  await service.completeNextAction(actor(user), input);
   refresh();
 });
 

@@ -64,8 +64,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         <div className="flex min-w-0 flex-col gap-6">
           <Exhibit title="Stage" actions={<Badge tone={STAGE_TONES[a.stage]}>{STAGE_LABELS[a.stage]}</Badge>}>
-            <p className="pb-4 text-sm text-text-muted">Since {formatDateTime(a.stageChangedAt, timeZone)}</p>
-            <StageControl key={a.stage} id={id} stage={a.stage} />
+            <p className="pb-4 text-sm text-text-muted">Recorded {formatDateTime(a.stageChangedAt, timeZone)}</p>
+            <StageControl key={a.stage} id={id} stage={a.stage} today={today} />
           </Exhibit>
           {!isClosed(a.stage) && (
             <Exhibit title="Next action">

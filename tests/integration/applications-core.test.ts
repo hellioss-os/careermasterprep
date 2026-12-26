@@ -32,10 +32,10 @@ describeDb("applications core", () => {
     await expect(createApplication(owner.id, { company: "A", roleTitle: "B", jobId: job!.id })).rejects.toThrow("no longer exists");
   });
 
-  it("records a move, sets the submitted date, and keeps history on a correction", async () => {
+  it("records a move, leaves an unknown submitted date unknown, and keeps history on a correction", async () => {
     const id = await createApplication(owner.id, { company: "Acme", roleTitle: "Analyst" });
     await changeStage(owner, { applicationId: id, from: "preparing", to: "submitted" });
-    expect((await getOwnedApplication(owner.id, id))?.submittedOn).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect((await getOwnedApplication(owner.id, id))?.submittedOn).toBeNull();
     await changeStage(owner, { applicationId: id, from: "submitted", to: "preparing", correction: true, note: "Clicked too early" });
     const types = (await events(id)).map((e) => e.type).sort();
     expect(types).toEqual(["created", "stage_changed", "stage_corrected"]);

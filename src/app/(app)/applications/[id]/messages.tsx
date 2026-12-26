@@ -34,7 +34,7 @@ export function Messages({ applicationId, stage, messages, today }: { applicatio
                 </div>
                 <DeleteMessage id={m.id} name={m.subject || MESSAGE_CHANNELS[m.channel]} />
               </div>
-              <Suggestion message={m} stage={stage} />
+              <Suggestion message={m} stage={stage} today={today} />
               <Body text={m.body} />
             </li>
           ))}
@@ -44,7 +44,7 @@ export function Messages({ applicationId, stage, messages, today }: { applicatio
   );
 }
 
-function Suggestion({ message: m, stage }: { message: Message; stage: Stage }) {
+function Suggestion({ message: m, stage, today }: { message: Message; stage: Stage; today: string }) {
   if (!m.suggestedStage || m.suggestionStatus === "none") return null;
   const to = STAGE_LABELS[m.suggestedStage];
   if (m.suggestionStatus !== "pending" || !canSuggest(stage, m.suggestedStage)) {
@@ -66,7 +66,7 @@ function Suggestion({ message: m, stage }: { message: Message; stage: Stage }) {
       </div>
       <blockquote className="border-l-2 border-accent pl-3 text-sm">“{m.suggestionQuote}”</blockquote>
       {m.suggestionConfidence === "low" && <p className="text-xs text-text-muted">The wording is conditional or general. Read the message before you decide.</p>}
-      <SuggestionButtons messageId={m.id} from={stage} to={m.suggestedStage} unsure={m.suggestionConfidence === "low"} />
+      <SuggestionButtons messageId={m.id} from={stage} to={m.suggestedStage} unsure={m.suggestionConfidence === "low"} today={today} />
     </div>
   );
 }

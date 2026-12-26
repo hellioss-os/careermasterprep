@@ -5,13 +5,13 @@ import { applicationEvents, applications, cvVersions, db, jobs, messages } from 
 import { todayIn } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { changeStage, createApplication, getOwnedApplication } from "./core";
-import type { correctStageSchema, editApplicationSchema, linkCvSchema, moveStageSchema, newApplicationSchema, nextActionSchema } from "./schemas";
+import type { correctStageSchema, doneSchema, editApplicationSchema, linkCvSchema, moveStageSchema, newApplicationSchema, nextActionSchema } from "./schemas";
 
 type Actor = { id: string; timeZone: string };
 const GONE = "That application no longer exists.";
 const owned = (userId: string, id: string) => and(eq(applications.id, id), eq(applications.userId, userId));
 
-function checkSubmittedOn(user: Actor, day: string | null) {
+export function checkSubmittedOn(user: Actor, day: string | null) {
   if (day && day > todayIn(user.timeZone)) throw new UserError("The submitted date cannot be in the future.");
 }
 
@@ -20,10 +20,17 @@ export async function addApplication(user: Actor, { submittedOn, ...input }: z.o
   return createApplication(user.id, { ...input, submittedOn: input.stage === "preparing" ? null : submittedOn });
 }
 
-export async function editApplication(user: Actor, { id, ...input }: z.output<typeof editApplicationSchema>) {
-  checkSubmittedOn(user, input.submittedOn);
-  const rows = await db().update(applications).set(input).where(owned(user.id, id)).returning({ id: applications.id });
-  if (rows.length === 0) throw new UserError(GONE);
+export async function editApplication(user: Actor, { id, updatedAt, ...input }: z.output<typeof editApplicationSchema>) {
+  checkSubmittedOn(user, input.submittedOn ?? null);
+  const rows = await db()
+    .update(applications)
+    .set(input)
+    // The browser keeps milliseconds and the database microseconds.
+    .where(and(owned(user.id, id), sql`date_trunc('milliseconds', ${applications.updatedAt}) = ${updatedAt}::timestamptz`))
+    .returning({ id: applications.id });
+  if (rows.length) return;
+  if (!(await getOwnedApplication(user.id, id))) throw new UserError(GONE);
+  throw new UserError("This application was changed somewhere else after you opened it, so your changes were not saved over it. Copy anything you need, then reload the page.");
 }
 
 export async function setNextAction(user: Actor, { id, nextAction, nextActionDue }: z.output<typeof nextActionSchema>) {
@@ -32,11 +39,11 @@ export async function setNextAction(user: Actor, { id, nextAction, nextActionDue
 }
 
 /** Clears the next action and keeps it in the history. One statement, so a double click records it once. */
-export async function completeNextAction(user: Actor, id: string) {
+export async function completeNextAction(user: Actor, { id, nextAction }: z.output<typeof doneSchema>) {
   const done = await db().execute(sql`
     with current as (
       select id, next_action from ${applications}
-      where id = ${id} and user_id = ${user.id} and next_action <> ''
+      where id = ${id} and user_id = ${user.id} and next_action = ${nextAction} and next_action <> ''
       for update
     ), cleared as (
       update ${applications} a set next_action = '', next_action_due = null, updated_at = now()
@@ -48,12 +55,13 @@ export async function completeNextAction(user: Actor, id: string) {
     from current join cleared on cleared.id = current.id
     returning id
   `);
-  if (done.rows.length === 0) throw new UserError("That next action is already done. Reload the page to see the latest.");
+  if (done.rows.length === 0) throw new UserError("That next action is already done or has changed. Reload the page to see the latest.");
 }
 
-export async function moveStage(user: Actor, { id, from, to, submittedByMe }: z.output<typeof moveStageSchema>) {
+export async function moveStage(user: Actor, { id, from, to, submittedByMe, submittedOn }: z.output<typeof moveStageSchema>) {
   if (to === "submitted" && !submittedByMe) throw new UserError("Confirm that you submitted it yourself. MasterPrep does not submit applications.");
-  await changeStage(user, { applicationId: id, from, to });
+  checkSubmittedOn(user, submittedOn ?? null);
+  await changeStage(user, { applicationId: id, from, to, submittedOn: to === "submitted" ? submittedOn : undefined });
 }
 
 export async function correctStage(user: Actor, { id, from, to, note }: z.output<typeof correctStageSchema>) {

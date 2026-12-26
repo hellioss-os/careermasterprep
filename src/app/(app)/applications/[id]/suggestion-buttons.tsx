@@ -7,7 +7,7 @@ import { STAGE_LABELS, type Stage } from "@/lib/domain/stages";
 import { approveSuggestion, dismissSuggestion } from "@/server/messages/actions";
 import { SubmittedDialog } from "./submitted-dialog";
 
-export function SuggestionButtons({ messageId, from, to, unsure }: { messageId: string; from: Stage; to: Stage; unsure: boolean }) {
+export function SuggestionButtons({ messageId, from, to, unsure, today }: { messageId: string; from: Stage; to: Stage; unsure: boolean; today: string }) {
   const [asking, setAsking] = useState(false);
   const approve = useAction(approveSuggestion, () => setAsking(false));
   const dismiss = useAction(dismissSuggestion);
@@ -34,7 +34,8 @@ export function SuggestionButtons({ messageId, from, to, unsure }: { messageId: 
         onOpenChange={setAsking}
         pending={approve.pending}
         error={approve.error}
-        onConfirm={() => approve.run({ id: messageId, from, submittedByMe: true })}
+        today={today}
+        onConfirm={(submittedOn) => approve.run({ id: messageId, from, submittedByMe: true, submittedOn })}
       />
     </div>
   );

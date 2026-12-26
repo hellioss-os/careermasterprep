@@ -217,7 +217,9 @@ export async function requestAIFeedback(userId: string, sessionId: string): Prom
   const names = new Set(criteria.map((c) => c.name));
   const scores = result.data.scores.filter((s) => names.has(s.criterion));
   if (scores.length === 0) return { replaced: false, message: "The AI gave an answer that failed our checks, so it was thrown away. Try again." };
-  const values = { engine: "ai" as const, model: result.model, overall: result.data.overall, summary: result.data.summary, scores };
+  // Averaged here from the scores that passed the checks, so the total never rests on one that did not.
+  const overall = Math.round((10 * scores.reduce((sum, s) => sum + s.score, 0)) / scores.length) / 10;
+  const values = { engine: "ai" as const, model: result.model, overall, summary: result.data.summary, scores };
   await db()
     .insert(interviewFeedback)
     .values({ sessionId, userId, ...values })

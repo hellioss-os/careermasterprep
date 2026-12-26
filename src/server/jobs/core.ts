@@ -1,12 +1,13 @@
 import "server-only";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { applications, db, jobFits, jobs, type Job, type Profile } from "@/db";
 import { runAI } from "@/lib/ai";
 import type { FactInput } from "@/lib/ai/types";
 import { todayIn } from "@/lib/dates";
 import { overallFit, type FitDimension } from "@/lib/domain/fit";
 import { UserError } from "@/lib/errors";
-import { assess, completeDimensions } from "@/lib/jobs/fit";
+import { assess, completeDimensions, factText } from "@/lib/jobs/fit";
 import type { Applicant } from "@/lib/jobs/gates";
 import { canonicalUrl, dedupeKey, parseJobUrl, roleKey } from "@/lib/jobs/links";
 import type { JobEdit, NewJob } from "@/lib/jobs/schema";
@@ -83,10 +84,17 @@ export async function updateJob(person: Person, { id, ...input }: JobEdit) {
   const key = dedupeKey(next);
   const taken = await findByKey(person.id, key);
   if (taken && taken !== id) throw new UserError("You already have another job with this link or with the same company, title and location.");
-  await db()
-    .update(jobs)
-    .set({ ...next, canonicalUrl: canonical(input.url), dedupeKey: key })
-    .where(and(eq(jobs.id, id), eq(jobs.userId, person.id)));
+  await db().batch([
+    db()
+      .update(jobs)
+      .set({ ...next, canonicalUrl: canonical(input.url), dedupeKey: key })
+      .where(and(eq(jobs.id, id), eq(jobs.userId, person.id))),
+    // An application copied its deadline from here. It follows, unless the person has since given it another one.
+    db()
+      .update(applications)
+      .set({ deadline: next.deadline })
+      .where(and(eq(applications.jobId, id), eq(applications.userId, person.id), sql`${applications.deadline} is not distinct from ${job.deadline}::date`)),
+  ]);
   await assessWithRules(person, id);
 }
 
@@ -126,6 +134,11 @@ export async function deleteJob(userId: string, id: string) {
   if (!deleted.length) throw new UserError(GONE);
 }
 
+function firstApplicationId(jobId: string): string {
+  const h = createHash("sha256").update(`application\n${jobId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 /** Returns the application for this job, making one only when there is none. */
 export async function startApplication(userId: string, input: { id: string; company?: string | null; title?: string | null }): Promise<string> {
   const job = await ownedJob(userId, input.id);
@@ -134,7 +147,14 @@ export async function startApplication(userId: string, input: { id: string; comp
   const company = job.company ?? input.company;
   const roleTitle = job.title ?? input.title;
   if (!company || !roleTitle) throw new UserError("Add the company and the job title to start an application.");
-  return createApplication(userId, { jobId: job.id, company, roleTitle, location: job.location ?? "", deadline: job.deadline });
+  try {
+    // The id comes from the job, so two tabs starting it at once cannot make two.
+    return await createApplication(userId, { id: firstApplicationId(job.id), jobId: job.id, company, roleTitle, location: job.location ?? "", deadline: job.deadline, isSample: job.isSample });
+  } catch (error) {
+    const other = await findApplication(userId, job.id);
+    if (other) return other;
+    throw error;
+  }
 }
 
 async function loadBasis(person: Person, id: string) {
@@ -173,9 +193,13 @@ export async function assessWithRules(person: Person, id: string) {
 
 /** Evidence rules for AI answers: a fact of this person, and at least one piece for every score. */
 function checkedDimensions(given: FitDimension[], facts: FactInput[]): FitDimension[] {
-  const ids = new Set(facts.map((f) => f.id));
+  const byId = new Map(facts.map((f) => [f.id, f]));
   return completeDimensions(given).map((d) => {
-    const evidence = d.evidence.filter((e) => e.factId !== null && ids.has(e.factId));
+    // The words shown as the person's come from their own fact, never from the AI's version of it.
+    const evidence = d.evidence.flatMap((e) => {
+      const fact = e.factId && byId.get(e.factId);
+      return fact ? [{ ...e, factText: factText(fact) }] : [];
+    });
     return { ...d, evidence, score: evidence.length ? d.score : null };
   });
 }

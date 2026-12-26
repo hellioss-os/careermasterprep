@@ -71,6 +71,14 @@ export function isUnfinished(endDate: string, today: string): boolean {
   return last.year !== null && (last.year > year || (last.year === year && last.month !== null && last.month > month));
 }
 
+/** Ends this month, or some time this year: the date alone cannot say whether it is over. */
+export function mayBeUnfinished(endDate: string, today: string): boolean {
+  const last = parseDates(endDate).points.at(-1);
+  if (!last || last.present || EXPECTED.test(endDate)) return false;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  return last.year === year && (last.month === null || last.month === month);
+}
+
 /** Larger is more recent. No date sorts last. */
 export function recency(start: string, end: string): number {
   const last = parseDates(end).points.at(-1) ?? parseDates(start).points.at(-1);

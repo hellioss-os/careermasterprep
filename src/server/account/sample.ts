@@ -9,12 +9,7 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
 /** Made-up employers. Every record is flagged isSample and shown with a badge. */
 export async function loadSampleData(user: { id: string; timeZone: string }) {
   const today = todayIn(user.timeZone);
-  const existing = await db()
-    .select({ id: applications.id })
-    .from(applications)
-    .where(and(eq(applications.userId, user.id), eq(applications.isSample, true)))
-    .limit(1);
-  if (existing.length) return;
+  if (await hasSampleData(user.id)) return;
 
   const job = (key: string, values: Partial<typeof jobs.$inferInsert>) => ({
     id: crypto.randomUUID(),
@@ -130,10 +125,12 @@ export async function removeSampleData(userId: string) {
 }
 
 export async function hasSampleData(userId: string) {
-  const rows = await db()
-    .select({ id: jobs.id })
-    .from(jobs)
-    .where(and(eq(jobs.userId, userId), eq(jobs.isSample, true)))
-    .limit(1);
-  return rows.length > 0;
+  const sampleOf = (table: typeof jobs | typeof applications) =>
+    db()
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.userId, userId), eq(table.isSample, true)))
+      .limit(1);
+  const found = await Promise.all([sampleOf(jobs), sampleOf(applications)]);
+  return found.flat().length > 0;
 }

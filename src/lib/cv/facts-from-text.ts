@@ -43,6 +43,7 @@ const DEGREE = /(?<!\p{L})(?:bachelor(?:['’]?s)?|b\.?sc|b\.?a|bba|b\.?eng|b\.?
 const SCHOOL = /(?<!\p{L})(?:universitas|university|institut(?:e)?|politeknik|polytechnic|college|school|sekolah|sma|smk|sman|academy|akademi|NUS|NTU|SMU|ITB|UGM)(?!\p{L})/iu;
 const BULLET = /^\s*(?:[•●▪◦‣■○∙·*]|[-–—](?=\s)|o(?=\s)|\d{1,2}[.)](?=\s))\s*/u;
 
+const MAX_LINE = 600;
 type Line = { text: string; start: number; end: number; bullet: boolean; range: RegExpExecArray | null; blankBefore: boolean };
 
 const strip = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s,;|–—-]+|[\s,;|–—-]+$/gu, "").trim();
@@ -159,7 +160,8 @@ export function factsFromText(text: string): SuggestedFact[] {
     const start = offset + (raw.length - raw.trimStart().length);
     offset += raw.length + 1;
     const trimmed = raw.trim();
-    if (!trimmed) {
+    // No CV has a line this long. It is broken text, and slow to search.
+    if (!trimmed || trimmed.length > MAX_LINE) {
       blank = true;
       continue;
     }

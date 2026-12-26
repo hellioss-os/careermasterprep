@@ -19,6 +19,7 @@ export type ApplicationValues = {
   submittedOn: string | null;
   notes: string;
   stage: Stage;
+  updatedAt: Date;
 };
 
 /** Adds an application, or edits one when `application` is given. The stage of an existing one moves on its own page, so it reaches the history. */
@@ -42,7 +43,8 @@ export function ApplicationForm({ application, today }: { application?: Applicat
       submittedOn: text("submittedOn"),
       notes: text("notes"),
     };
-    if (application) edit.run({ ...values, id: application.id });
+    // The date is shown only after submitting. Leaving it out keeps what is saved.
+    if (application) edit.run({ ...values, submittedOn: stage === "preparing" ? undefined : values.submittedOn, id: application.id, updatedAt: application.updatedAt.toISOString() });
     else create.run({ ...values, stage });
   }
 

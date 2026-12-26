@@ -105,7 +105,7 @@ const CONDITIONAL = /\b(?:if|should you|once|whether|unless|in case|might|could 
 /** Lower case only, so the month is not a condition. */
 const MAY = /\bmay\b/;
 const ABOUT_OTHERS = /\b(?:candidates|applicants|any|kandidat|pelamar)\b/i;
-const OFF_TOPIC = /\b(?:reschedul\w+|postpon\w+|tips|guide|workshop|webinar|newsletter)\b/i;
+const OFF_TOPIC = /\b(?:reschedul\w+|postpon\w+|(?:be|been) moved|new (?:date|time)|tips|guide|workshop|webinar|newsletter)\b/i;
 
 const position = (stage: Stage) => (ACTIVE_STAGES as readonly Stage[]).indexOf(stage);
 
@@ -123,14 +123,42 @@ function withoutQuotedReplies(text: string) {
     .replace(/^(?:On\b.{0,200}\bwrote:|Pada\b.{0,200}\bmenulis:|-{2,}\s*Original Message\s*-{2,})[\s\S]*/im, blank);
 }
 
-/** Start and end of the sentence around a match. A blank line also ends a sentence. */
-function sentenceAround(text: string, start: number, end: number) {
+type Span = { from: number; to: number };
+
+/** Every sentence of the text, found in one pass. A blank line also ends a sentence. */
+function sentencesOf(text: string): Span[] {
+  const spans: Span[] = [];
+  const space = (i: number) => i < text.length && /\s/.test(text[i]!);
   let from = 0;
-  for (const m of text.slice(0, start).matchAll(/[.!?]\s+|\n\s*\n\s*/g)) from = m.index + m[0].length;
-  const rest = /[.!?](?=\s|$)|\s*\r?\n\s*\n/.exec(text.slice(end));
-  const to = rest ? end + rest.index + (/^[.!?]/.test(rest[0]) ? 1 : 0) : text.length;
-  return { from, to };
+  let i = 0;
+  const close = (to: number, next: number) => {
+    while (space(next)) next++;
+    spans.push({ from, to });
+    from = i = next;
+  };
+  while (i < text.length) {
+    const c = text[i]!;
+    if ((c === "." || c === "!" || c === "?") && (i + 1 === text.length || space(i + 1))) close(i + 1, i + 1);
+    else if (c === "\n") {
+      let next = i + 1;
+      while (space(next) && text[next] !== "\n") next++;
+      if (text[next] === "\n") close(i, next);
+      else i = next;
+    } else i++;
+  }
+  spans.push({ from, to: text.length });
+  return spans;
 }
+
+/** From the start of the sentence a match begins in to the end of the one it ends in. */
+function sentenceAround(sentences: Span[], start: number, end: number): Span {
+  const first = sentences.findLast((s) => s.from <= start)!;
+  const last = sentences.find((s) => s.to >= end) ?? sentences.at(-1)!;
+  return { from: first.from, to: last.to };
+}
+
+/** Words that change the meaning stand close by. Looking further back in one endless sentence only costs time. */
+const NEARBY = 400;
 
 function quoteFrom(text: string, start: number, end: number, sentence: { from: number; to: number }) {
   let { from, to } = sentence;
@@ -145,14 +173,15 @@ function quoteFrom(text: string, start: number, end: number, sentence: { from: n
 
 function findIn(original: string, patterns: RegExp[], stage: Stage, inherited: boolean): Omit<StageSuggestion, "stage"> | null {
   const text = withoutQuotedReplies(original);
+  const sentences = sentencesOf(text);
   let weak: Omit<StageSuggestion, "stage"> | null = null;
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
       const start = match.index;
       const end = start + match[0].length;
-      const sentence = sentenceAround(text, start, end);
-      const before = text.slice(sentence.from, start);
-      const whole = text.slice(sentence.from, sentence.to);
+      const sentence = sentenceAround(sentences, start, end);
+      const before = text.slice(Math.max(sentence.from, start - NEARBY), start);
+      const whole = text.slice(Math.max(sentence.from, start - NEARBY), Math.min(sentence.to, end + NEARBY));
       const stillToDo = stage === "assessment" && STILL_TO_DO.test(before);
       if (stage !== "rejected" && !stillToDo) {
         if (NEGATED.test(before)) continue;

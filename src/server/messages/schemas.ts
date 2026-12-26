@@ -16,4 +16,5 @@ export const approveSuggestionSchema = z.object({
   /** The stage the page showed when the person clicked. */
   from: z.enum(STAGES),
   submittedByMe: z.boolean().default(false),
+  submittedOn: dayField.optional(),
 });

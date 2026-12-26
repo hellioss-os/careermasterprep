@@ -42,12 +42,16 @@ export async function runAI<T>(userId: string, feature: string, call: (ai: AIPro
   const ai = getProvider();
   if (!ai) return { status: "unconfigured", message: AI_UNCONFIGURED };
 
+  // Written before the call and counted after, so calls made at the same moment cannot all slip under the limit.
+  const id = crypto.randomUUID();
+  await db().insert(aiRuns).values({ id, userId, feature, model: ai.model, outcome: "error", latencyMs: 0 });
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const [used] = await db()
     .select({ n: count() })
     .from(aiRuns)
     .where(and(eq(aiRuns.userId, userId), gte(aiRuns.createdAt, since)));
-  if ((used?.n ?? 0) >= env().AI_DAILY_LIMIT) {
+  if ((used?.n ?? 0) > env().AI_DAILY_LIMIT) {
+    await db().delete(aiRuns).where(eq(aiRuns.id, id));
     return { status: "limited", message: "You have reached today's AI limit. It resets over the next 24 hours." };
   }
 
@@ -59,6 +63,9 @@ export async function runAI<T>(userId: string, feature: string, call: (ai: AIPro
     outcome = error instanceof AIError ? error.kind : "error";
     return { status: "failed", reason: outcome, message: FAILURE_MESSAGES[outcome] };
   } finally {
-    await db().insert(aiRuns).values({ userId, feature, model: ai.model, outcome, latencyMs: Date.now() - started });
+    await db()
+      .update(aiRuns)
+      .set({ outcome, latencyMs: Date.now() - started })
+      .where(eq(aiRuns.id, id));
   }
 }
