@@ -4,14 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-const main = [
+/** `area` is the part of the site an item stands for, when that is wider than the page it opens. */
+type Item = { href: string; area?: string; label: string; short?: string; icon: typeof House };
+const main: Item[] = [
   { href: "/dashboard", label: "Home", icon: House },
-  { href: "/jobs", label: "Jobs", icon: Briefcase },
+  { href: "/jobs/discover", area: "/jobs", label: "Jobs", icon: Briefcase },
   { href: "/applications", label: "Applications", short: "Applied", icon: ClipboardList },
   { href: "/cv", label: "CV", icon: FileText },
   { href: "/interview", label: "Interview", icon: MessagesSquare },
 ];
-const more = [
+const more: Item[] = [
   { href: "/assessments", label: "Assessments", icon: ListChecks },
   { href: "/profile", label: "Career facts", icon: UserRound },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -24,14 +26,14 @@ const useIsActive = () => {
 
 export function SideNav() {
   const isActive = useIsActive();
-  const item = ({ href, label, icon: Icon }: (typeof more)[number]) => (
+  const item = ({ href, area = href, label, icon: Icon }: Item) => (
     <li key={href}>
       <Link
         href={href}
-        aria-current={isActive(href) ? "page" : undefined}
+        aria-current={isActive(area) ? "page" : undefined}
         className={cn(
           "flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-semibold hover:bg-nav-active hover:text-white",
-          isActive(href) && "bg-nav-active text-white",
+          isActive(area) && "bg-nav-active text-white",
         )}
       >
         <Icon className="size-5" aria-hidden />
@@ -52,12 +54,12 @@ export function BottomNav() {
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="grid grid-cols-5">
-        {main.map(({ href, label, short, icon: Icon }) => (
+        {main.map(({ href, area = href, label, short, icon: Icon }) => (
           <li key={href}>
             <Link
               href={href}
-              aria-current={isActive(href) ? "page" : undefined}
-              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-xs", isActive(href) ? "font-semibold text-accent-strong" : "text-text-muted")}
+              aria-current={isActive(area) ? "page" : undefined}
+              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-xs", isActive(area) ? "font-semibold text-accent-strong" : "text-text-muted")}
             >
               <Icon className="size-5" aria-hidden />
               {short ?? label}

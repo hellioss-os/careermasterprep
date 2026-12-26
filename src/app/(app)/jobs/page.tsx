@@ -9,8 +9,10 @@ import { cn, plural } from "@/lib/utils";
 import { listJobs, listJobSummaries } from "@/server/jobs/queries";
 import { FilterForm } from "./filter-form";
 import { JobList } from "./job-list";
+import { JobTabs } from "./job-tabs";
+import { SelectionBar } from "./selection";
 
-export const metadata: Metadata = { title: "Jobs" };
+export const metadata: Metadata = { title: "My jobs" };
 
 const STATUS_LABELS = { saved: "Saved", applied: "Applied", dismissed: "Dismissed" };
 const EMPTY = {
@@ -34,9 +36,20 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   if (!all.length)
     return (
       <>
+        <JobTabs current="mine" />
         <PageHeader title={listTitle(all, today)} />
         <Exhibit title="No jobs yet">
-          <EmptyState title="Start with one job you are considering" action={add}>
+          <EmptyState
+            title="Start with one job you are considering"
+            action={
+              <div className="flex flex-wrap gap-2">
+                {add}
+                <Button asChild variant="secondary">
+                  <Link href="/jobs/discover">Discover jobs</Link>
+                </Button>
+              </div>
+            }
+          >
             Paste a link or the text of a posting. You get its stated requirements in one place, and a check against the career facts you confirmed.
           </EmptyState>
         </Exhibit>
@@ -45,6 +58,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
 
   return (
     <>
+      <JobTabs current="mine" />
       <PageHeader title={listTitle(all, today)} actions={add} />
       <div className="flex flex-col gap-4">
         <nav aria-label="Job status" className="flex gap-1 border-b border-border">
@@ -87,6 +101,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
             )
           }
         />
+        <SelectionBar />
       </div>
     </>
   );

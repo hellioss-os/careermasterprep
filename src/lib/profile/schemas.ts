@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { MARKETS, type Market } from "@/lib/domain/mobility";
 import { languageSchema, workAuthorizationSchema } from "@/lib/domain/profile";
+import { isCountryCode } from "./countries";
 
 /** "Analyst, Strategy intern" becomes ["Analyst", "Strategy intern"], without blanks or repeats. */
 export function splitList(text: string): string[] {
@@ -37,6 +39,16 @@ export const preferencesSchema = z.object({
     .transform((v) => v || null),
   languages: z.array(languageSchema).max(10),
   workAuthorizations: z.array(workAuthorizationSchema).max(10),
+  nationality: z
+    .string()
+    .refine((v) => v === "" || isCountryCode(v), "Choose a country from the list.")
+    .transform((v) => v || null),
+  targetCountries: z.array(z.enum(Object.keys(MARKETS) as [Market, ...Market[]])).transform((codes) => [...new Set(codes)]),
+  experienceYears: z
+    .string()
+    .trim()
+    .regex(/^$|^([0-9]|[1-5][0-9])$/, "Enter full years as a number from 0 to 59.")
+    .transform((v) => (v ? Number(v) : null)),
   salaryPreference: z.string().trim().max(120),
   timeZone: z.string().refine(isTimeZone, "Choose a time zone from the list."),
 });

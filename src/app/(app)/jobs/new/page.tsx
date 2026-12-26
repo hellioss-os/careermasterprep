@@ -5,12 +5,13 @@ import { AddJob } from "./add-job";
 
 export const metadata: Metadata = { title: "Add a job" };
 
-export default async function NewJobPage() {
+export default async function NewJobPage({ searchParams }: PageProps<"/jobs/new">) {
   await requireUser();
+  const { way } = await searchParams;
   return (
     <>
       <PageHeader title="Add a job and check what it says before you save it" lead="Anything the posting does not state stays empty. Nothing is guessed." />
-      <AddJob />
+      <AddJob start={way === "text" ? "text" : "url"} />
     </>
   );
 }

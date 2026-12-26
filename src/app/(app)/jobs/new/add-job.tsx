@@ -18,8 +18,8 @@ const BLANK: JobDraft = { title: null, company: null, location: null, employment
 
 type Review = { draft: JobDraft; url: string; note: string | null };
 
-export function AddJob() {
-  const [way, setWay] = useState<Way>("url");
+export function AddJob({ start }: { start: Way }) {
+  const [way, setWay] = useState<Way>(start);
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
   const [review, setReview] = useState<Review | null>(null);
