@@ -67,7 +67,9 @@ describe("tailoring by rules", () => {
     base.sections[0]!.entries[0]!.place = "Jakarta";
     base.summary = { text: "Built price reports in Excel", factIds: [facts[0]!.id] };
     const next = make("two_page", { previous: base }).content;
-    expect(next).toMatchObject({ contactLine: base.contactLine, summary: base.summary });
+    expect(next.contactLine).toBe(base.contactLine);
+    // Same words, with bold on what this job asks for.
+    expect(next.summary).toEqual({ text: "Built price reports in **Excel**", factIds: base.summary.factIds });
     expect(next.sections.flatMap((s) => s.entries).find((e) => e.heading === "Data Analyst Intern")!.place).toBe("Jakarta");
     base.summary = { text: "Built 900 reports", factIds: [facts[0]!.id] };
     expect(make("two_page", { previous: base }).content.summary.text).toBe("");

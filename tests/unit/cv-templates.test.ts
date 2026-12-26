@@ -107,7 +107,7 @@ describe("fitting", () => {
     expect(seen.every((f) => f.setting.body >= 9 && (f.setting.body === 9.5 || f.setting.tight === 1))).toBe(true);
     expect(seen.at(-1)!.over).toBe(true);
     for (const f of seen.filter((s) => !s.over)) expect(f.pages.at(-1)!.lines.at(-1)!.y).toBeLessThanOrEqual(TEMPLATES.one_page.lastBaseline);
-    expect(fitCv(filled(20), "two_page").setting.body).toBe(9.5);
+    expect(fitCv(filled(20), "two_page").setting.body).toBe(9);
   });
   it("refuses to export what does not fit instead of cutting it", async () => {
     await expect(renderCv(filled(13), "pdf", "one_page")).rejects.toThrow("does not fit on one page");

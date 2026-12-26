@@ -39,12 +39,13 @@ export function suggestForIndonesia(now: Suggestible): Suggestible {
 }
 
 /** The answers the list of vacancies sorts by and does not have yet, in the words the form uses. */
-export function missingForDiscovery(profile: Pick<Profile, "targetRoles" | "targetCountries" | "nationality" | "experienceYears" | "workAuthorizations">): string[] {
+export function missingForDiscovery(profile: Pick<Profile, "targetRoles" | "targetCountries" | "nationality" | "experienceYears" | "workAuthorizations" | "languages">): string[] {
   return [
     !profile.targetRoles.length && "roles",
     !profile.targetCountries.length && "target countries",
     !profile.nationality && "nationality",
     profile.experienceYears === null && "years of experience",
     !profile.workAuthorizations.length && "right to work",
+    !profile.languages.some((l) => /english|inggris/i.test(l.name)) && "level of English",
   ].filter((name) => name !== false);
 }

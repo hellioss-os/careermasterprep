@@ -67,6 +67,9 @@ function graduationWindow(requirements: RankedPosting["requirements"]) {
   return from || to ? { from, to, quote: g.quote } : null;
 }
 
+/** Entry-level posts often ask for a year or two, and count internships. More than that rules a person out. */
+const YEARS_WITHIN_REACH = 2;
+
 function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" | "sponsorship" | "reasons"> {
   const { countries } = p;
   const declared = new Map(
@@ -86,9 +89,9 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
 
   const no: string[] = [];
   const years = p.requirements?.minYears;
-  if (years && required(years) && person.experienceYears !== null && years.years > person.experienceYears + 1) {
-    no.push(`It asks for ${years.years} years of experience and you gave ${person.experienceYears}. The vacancy says: ${quoted(years.quote)}`);
-  }
+  const short = years && required(years) && person.experienceYears !== null ? years.years - person.experienceYears : 0;
+  const asks = short > 0 ? `It asks for ${years!.years} ${years!.years === 1 ? "year" : "years"} of experience and you gave ${person.experienceYears}.` : "";
+  if (short > YEARS_WITHIN_REACH) no.push(`${asks} The vacancy says: ${quoted(years!.quote)}`);
   const window = graduationWindow(p.requirements);
   if (window && person.graduationMonth && ((window.from && person.graduationMonth < window.from) || (window.to && person.graduationMonth > window.to))) {
     no.push(`Your graduation in ${month(person.graduationMonth)} is outside the stated window. The vacancy says: ${quoted(window.quote)}`);
@@ -113,6 +116,7 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   if (no.length) return { group: "excluded", sponsorship, reasons: no };
 
   const notes: string[] = [];
+  if (short > 0) notes.push(`${asks} Internships may count, so read its exact words: ${quoted(years!.quote)}`);
   if (careerStage(p.title, yearsAsked(p.requirements)) === "unclear") notes.push("Neither the title nor the text says how senior it is. Check before you apply.");
   if (window && !person.graduationMonth) notes.push(`It gives a graduation window, and your profile has no graduation month. The vacancy says: ${quoted(window.quote)}`);
 
@@ -167,11 +171,20 @@ function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance
   if (person.targetRoles.length) {
     const title = new Set(stems(p.title));
     const named = person.targetRoles.find((r) => stems(r).length > 0 && stems(r).every((w) => title.has(w)));
-    const alike = named ?? person.targetRoles.find((r) => familiesOf(r).some((f) => families.includes(f)));
-    parts.push([named ? 100 : alike ? 75 : 0, 45]);
+    // "Analyst" alone says little. "Strategy" in "Strategy analyst" is what the person is after.
+    const close = person.targetRoles.find((r) => stems(r).some((w) => w !== "analys" && title.has(w)));
+    const alike = person.targetRoles.find((r) => familiesOf(r).some((f) => families.includes(f)));
+    const byTitle = familiesOf(p.title).length > 0;
+    const match = named ? 100 : close ? 85 : alike ? (byTitle ? 55 : 40) : 0;
+    // For someone starting out, a title that shows it is a first job is worth more than one that does not say.
+    const starting = person.experienceYears !== null && person.experienceYears <= 2;
+    const early = careerStage(p.title, null) === "early";
+    parts.push([starting && !early ? match * 0.8 : match, 45]);
     if (named) reasons.push(`The title names your target role ${named}.`);
+    else if (close) reasons.push(`The title is close to your target role ${close}.`);
     else if (alike) reasons.push(`It is the same kind of work as your target role ${alike}.`);
     else reasons.push("The title does not match your target roles.");
+    if (match && starting) reasons.push(early ? "The title fits someone early in their career." : "The title does not say how senior it is, which lowers the score.");
   }
   if (wantedCountries.length) {
     const hits = p.countries.filter((c) => wantedCountries.includes(c));
@@ -189,12 +202,15 @@ function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance
     parts.push([Math.round((100 * shown.length) / asked.length), 15]);
     reasons.push(shown.length ? `Your confirmed facts show ${shown.length} of the ${asked.length} skills it asks for: ${both.format(shown.slice(0, 5).map((s) => s.name))}${shown.length > 5 ? " and more" : ""}.` : `Your confirmed facts show none of the ${asked.length} skills it asks for.`);
   }
-  const languages = (p.requirements?.languages ?? []).filter((l) => required(l));
+  const inText = (p.requirements?.languages ?? []).filter((l) => required(l));
+  // "Analyst (Thai Speaker)" often says so nowhere else.
+  const spoken = new Set(person.languages.map((l) => languageName(l.name)));
+  const inTitle = [...p.title.matchAll(/(\p{L}+)[- ]speak(?:er|ers|ing)\b/giu)].map((m) => languageName(m[1]!)).filter((name) => !spoken.has(name) && !inText.some((l) => l.language.split(" or ").includes(name)));
+  const languages = [...inText, ...inTitle.map((language) => ({ language, text: `${language} in the title` }))];
   if (languages.length && person.languages.length) {
-    const mine = new Set(person.languages.map((l) => languageName(l.name)));
-    const missing = languages.filter((l) => !l.language.split(" or ").some((name) => mine.has(name)));
+    const missing = languages.filter((l) => !l.language.split(" or ").some((name) => spoken.has(name)));
     // Half of the languages is not half of the job.
-    parts.push([missing.length ? 0 : 100, 20]);
+    parts.push([missing.length ? 0 : 100, inTitle.length ? 40 : 20]);
     for (const l of missing) reasons.push(l.text.startsWith("Written in") ? `The vacancy is written in ${l.language}, which you have not listed.` : `It asks for ${l.language}, which you have not listed.`);
   }
   const weight = parts.reduce((n, [, w]) => n + w, 0);

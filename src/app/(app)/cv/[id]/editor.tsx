@@ -17,6 +17,7 @@ import { checkTruth, type TruthJob } from "@/lib/cv/truth";
 import type { CvContent, SectionLayout, TruthIssue } from "@/lib/domain/cv";
 import type { CvTemplate } from "@/lib/domain/preparation";
 import { STAGE_LABELS, STAGE_TONES } from "@/lib/domain/stages";
+import { isSent } from "@/lib/tracker/stages";
 import { plural } from "@/lib/utils";
 import { saveCvVersion } from "@/server/cv/actions";
 import type { VersionUse } from "@/server/cv/queries";
@@ -141,7 +142,7 @@ export function Editor({ version, facts, jobs, job, uses, today, timeZone, aiUna
       target?.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
     });
   };
-  const sent = uses.filter((u) => u.stage !== "preparing");
+  const sent = uses.filter((u) => isSent(u.stage));
   const empty = printedLines(content).length === 0;
 
   return (

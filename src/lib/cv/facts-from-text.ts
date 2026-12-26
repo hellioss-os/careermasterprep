@@ -24,7 +24,7 @@ const HEADINGS: [Kind | null, string[]][] = [
 ];
 const HEADING_KIND = new Map(HEADINGS.flatMap(([kind, names]) => names.map((n) => [n, kind] as const)));
 
-const headingOf = (line: string): Kind | null | undefined => {
+export const headingOf = (line: string): Kind | null | undefined => {
   if (line.length > 60) return undefined;
   const key = line.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
   return HEADING_KIND.get(key);

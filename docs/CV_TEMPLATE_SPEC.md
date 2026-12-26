@@ -9,7 +9,7 @@ The one-page reference is a photo of a screen (1043 by 1473 pixels for the page,
 | --- | --- | --- | --- | --- |
 | Text runs from, to | 28.5, 566.2 | same | 36.0, 561.0 | same |
 | Font | Arial or a match | Liberation Sans, same widths | Arial | same |
-| Body size, pitch | 9.5, 10.9 | 9.5, 10.93 (9.25 and 9 when needed) | **9.0**, 10.35 | **9.5**, 10.93 |
+| Body size, pitch | 9.5, 10.9 | 9.5, 10.93 (9.25 and 9 when needed) | **9.0**, 10.35 | 9.5, 10.93 (9.25 and **9** when needed) |
 | Name: size, baseline | 20, 46.8, bold, centred | same | 16, 43.3, bold capitals, centred | same |
 | Contact: size, baseline | 9.5, 62.8 | same | 10, 58.4 | same |
 | Contact separator | bar with two spaces on each side | same | bar with one space on each side | same |
@@ -36,7 +36,7 @@ The one-page reference is a photo of a screen (1043 by 1473 pixels for the page,
 
 ## Choices
 
-- **Two-page text is 9.5 pt, not the reference's 9 pt.** The product floor for this template is 9.5. It is one value, `body` in the `twoPage` entry, with the pitch that goes with it.
+- **Two-page text starts at 9.5 pt and goes down to the reference's 9 pt** when a CV needs it. Never less.
 - Section gaps in the one-page reference are uneven. The template uses one even value between its smallest and largest.
 - 21 pt between employers on one page is tighter than that reference shows there. It is the smallest gap the reference has before any new block.
 - The rules of the two-page reference were drawn by hand and are not level. The template's are.
@@ -45,5 +45,5 @@ The one-page reference is a photo of a screen (1043 by 1473 pixels for the page,
 ## Fitting
 
 1. The widest spacing, then ten steps to the tightest.
-2. One page only: 9.25 pt, then 9 pt. Never less.
+2. Both reference templates: 9.25 pt, then 9 pt. Never less.
 3. If it is still too long, the least relevant lines and entries are listed for the person to leave out. Export refuses until it fits. Nothing is cut without being shown.

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { EngineBadge } from "@/components/ui/badge";
 import { Exhibit } from "@/components/ui/page";
-import { formatDate, relativeDay, todayIn } from "@/lib/dates";
-import type { Recommendation, RecommendationFilters, RecommendationGroup, RecommendationPage } from "@/lib/domain/discovery";
+import { daysBetween, formatDate, relativeDay, todayIn } from "@/lib/dates";
+import type { Recommendation, RecommendationGroup, RecommendationPage } from "@/lib/domain/discovery";
 import { countryName } from "@/lib/profile/countries";
 import { cn, plural } from "@/lib/utils";
 import { SponsorshipBadge, SponsorshipEvidence } from "../evidence";
 import { RoleRow } from "./role-row";
-import { discoverHref, GROUPS, webLink } from "./view";
+import { discoverHref, GROUPS, webLink, type DiscoverFilters } from "./view";
 
 const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_6rem_9.5rem_5.5rem]";
 const HEADINGS = ["Role", "Place and country", "Posted", "Checked", "Sponsorship", "Relevance"];
@@ -61,7 +61,10 @@ function Role({ item, today, timeZone }: { item: Recommendation; today: string; 
           {place ?? <span className="text-text-muted">Place not stated</span>}
           {(countries.length > 0 || !posting.countries.length) && <span className="block text-xs text-text-muted">{countries.join(", ") || "Country not stated"}</span>}
         </Cell>
-        <Cell label="Posted">{posting.postedOn ? formatDate(posting.postedOn) : <span className="text-text-muted">Date not given</span>}</Cell>
+        <Cell label="Posted">
+          {posting.postedOn ? formatDate(posting.postedOn) : <span className="text-text-muted">Date not given</span>}
+          {posting.postedOn && daysBetween(posting.postedOn, today) > 365 && <span className="block text-xs font-semibold text-warning">Over a year ago</span>}
+        </Cell>
         <Cell label="Checked">
           <span className="first-letter:uppercase inline-block">{relativeDay(todayIn(timeZone, posting.lastSeenAt), today)}</span>
         </Cell>
@@ -133,7 +136,7 @@ export function RoleGroup({ group, items, count, alone, today, timeZone }: { gro
 }
 
 /** The groups that have roles, but none on the page being shown. */
-export function OtherGroups({ groups, counts, filters }: { groups: RecommendationGroup[]; counts: RecommendationPage["counts"]; filters: RecommendationFilters }) {
+export function OtherGroups({ groups, counts, filters }: { groups: RecommendationGroup[]; counts: RecommendationPage["counts"]; filters: DiscoverFilters }) {
   return (
     <Exhibit title="On other pages" flush>
       <ul className="divide-y divide-border border-t border-border">

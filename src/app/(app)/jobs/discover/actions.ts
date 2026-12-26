@@ -25,8 +25,8 @@ export const undoDismissRole = userAction(posting, async function undoDismissRol
   return null;
 });
 
-export const checkForNewRoles = userAction(z.null(), async function checkForNewRoles() {
-  await requestRefresh();
+export const checkForNewRoles = userAction(z.null(), async function checkForNewRoles(_, user) {
+  await requestRefresh(user);
   revalidatePath("/jobs/discover");
   return null;
 });

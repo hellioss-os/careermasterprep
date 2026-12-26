@@ -36,12 +36,13 @@ it("does not suggest more rows than the form can save", () => {
   expect(suggestForIndonesia({ ...empty, targetCountries: [...targetCountries] }).workAuthorizations).toHaveLength(10);
 });
 
-const complete = { targetRoles: ["Analyst"], targetCountries: ["ID"], nationality: "ID", experienceYears: 0, workAuthorizations: [{ country: "Indonesia", status: "citizen_or_pr" as const }] };
+const complete = { targetRoles: ["Analyst"], targetCountries: ["ID"], nationality: "ID", experienceYears: 0, workAuthorizations: [{ country: "Indonesia", status: "citizen_or_pr" as const }], languages: [{ name: "English", level: "fluent" as const }] };
 
 it("names the answers the list of vacancies still needs", () => {
   expect(missingForDiscovery(complete)).toEqual([]);
   expect(missingForDiscovery({ ...complete, targetRoles: [], experienceYears: null })).toEqual(["roles", "years of experience"]);
-  expect(missingForDiscovery({ targetRoles: [], targetCountries: [], nationality: null, experienceYears: null, workAuthorizations: [] })).toHaveLength(5);
+  expect(missingForDiscovery({ targetRoles: [], targetCountries: [], nationality: null, experienceYears: null, workAuthorizations: [], languages: [] })).toHaveLength(6);
+  expect(missingForDiscovery({ ...complete, languages: [{ name: "Bahasa Indonesia", level: "native" }] })).toEqual(["level of English"]);
 });
 
 it("lists countries by name for the nationality question", () => {

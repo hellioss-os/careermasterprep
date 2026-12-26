@@ -2,6 +2,8 @@ import "server-only";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { cvVersions, db } from "@/db";
 import { runAI } from "@/lib/ai";
+import { blankContent } from "@/lib/cv/content";
+import { startingHeader } from "@/lib/cv/header";
 import { fitCv, printedLines, unprintable } from "@/lib/cv/page";
 import { emphasise, tailor } from "@/lib/cv/tailor";
 import { allBullets, replaceBullet, reviewEdits } from "@/lib/cv/suggestions";
@@ -15,7 +17,7 @@ import { UserError } from "@/lib/errors";
 import { jobLabel } from "@/lib/cv/labels";
 import { plural } from "@/lib/utils";
 import { listConfirmedFacts } from "@/server/facts/queries";
-import { insertVersion, type CvUser } from "./core";
+import { insertVersion, uploadedText, type CvUser } from "./core";
 import { toFactInput, truthJob } from "./queries";
 
 export type TailoredCv = {
@@ -64,15 +66,17 @@ async function reword(user: CvUser, content: CvContent, facts: FactRow[], job: T
 
 /** Makes one CV version for one job from confirmed facts only. */
 export async function createTailoredCv(user: CvUser, input: { jobId: string; name: string; template: CvTemplate }): Promise<TailoredCv> {
-  const [facts, job, previous] = await Promise.all([listConfirmedFacts(user.id), truthJob(user.id, input.jobId), latestContent(user.id)]);
+  const [facts, job, latest, uploaded] = await Promise.all([listConfirmedFacts(user.id), truthJob(user.id, input.jobId), latestContent(user.id), uploadedText(user.id)]);
   if (!job) throw new UserError("That job no longer exists.");
   if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page first.");
   const today = todayIn(user.timeZone);
+  const header = startingHeader({ email: user.email, previous: latest, uploaded, facts, job, today });
+  const previous = { ...(latest ?? blankContent(user.fullName, "")), contactLine: header.contactLine, summary: header.summary };
   const { content: chosen, leftOut } = tailor({ person: { fullName: user.fullName, contactLine: user.email }, facts, job, template: input.template, today, previous });
 
   const reworded = await reword(user, chosen, facts, job, input.template, today);
   const content = reworded ?? chosen;
-  const reason = `Tailored for ${jobLabel(job)}${leftOut.length ? `, with ${plural(leftOut.length, "line or entry", "lines or entries")} left out` : ""}${reworded ? ". AI reworded some lines" : ""}`;
+  const reason = `Tailored for ${jobLabel(job)}${leftOut.length ? `, with ${plural(leftOut.length, "line or entry", "lines or entries")} left out` : ""}${header.leftOut.length ? `. ${plural(header.leftOut.length, "sentence")} of your summary left out, because your confirmed facts do not support ${header.leftOut.length === 1 ? "it" : "them"}` : ""}${reworded ? ". AI reworded some lines" : ""}`;
   const cvVersionId = await insertVersion({ userId: user.id, name: input.name, jobId: input.jobId, content, template: input.template }, reason.slice(0, 500));
   const printable = unprintable(printedLines(content, input.template).join("")).length === 0;
   return { cvVersionId, issues: checkTruth({ content, facts, job, today }), pageCount: printable ? fitCv(content, input.template).pages.length : null, engine: reworded ? "ai" : "rules" };

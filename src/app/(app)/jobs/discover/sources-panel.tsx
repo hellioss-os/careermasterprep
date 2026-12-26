@@ -33,7 +33,8 @@ function Row({ source: s, timeZone }: { source: SourceStatus; timeZone: string }
 }
 
 export function SourcesPanel({ sources, timeZone }: { sources: SourceStatus[]; timeZone: string }) {
-  const failed = sources.filter((s) => !s.ok);
+  const failed = sources.filter((s) => !s.ok && s.checkedAt);
+  const waiting = sources.filter((s) => !s.checkedAt);
   const read = sources.filter((s) => s.ok);
   return (
     <section id="sources" className="scroll-mt-6">
@@ -58,7 +59,11 @@ export function SourcesPanel({ sources, timeZone }: { sources: SourceStatus[]; t
             </ul>
           </details>
         )}
-        {!sources.length && <p className="border-t border-border px-4 py-3 text-sm lg:px-6">No source has been read yet. After the first check, each one is listed here with its result.</p>}
+        {waiting.length > 0 && (
+          <p className="border-t border-border px-4 py-3 text-sm lg:px-6">
+            {waiting.length === sources.length ? "No source has been read yet. After the first check, each one is listed here with its result." : `${plural(waiting.length, "more source")} will be read at the next checks.`}
+          </p>
+        )}
         <div className="flex flex-col gap-3 border-t border-border px-4 py-4 text-sm lg:px-6">
           <h3 className="font-semibold">Not covered</h3>
           <dl className="grid max-w-prose gap-2">

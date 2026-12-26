@@ -42,7 +42,11 @@ export function emphasise(text: string, scorer: Scorer): string {
   const add = (part: string) => {
     // Whole words only: the 3 of "3 stores" is not the 3 of "2023".
     const at = part ? text.search(new RegExp(`(?<![\\p{L}\\d]|\\d[.,])${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d]|[.,]\\d)`, "u")) : -1;
-    if (at >= 0 && !spots.some(([a, b]) => at < b && at + part.length > a)) spots.push([at, at + part.length]);
+    if (at < 0) return;
+    // "budget-forecast" is one word to a reader, so all of it is bold or none.
+    const from = at - (/[\p{L}\d]+-$/u.exec(text.slice(0, at))?.[0].length ?? 0);
+    const to = at + part.length + (/^(?:-[\p{L}\d]+)+/u.exec(text.slice(at + part.length))?.[0].length ?? 0);
+    if (!spots.some(([a, b]) => from < b && to > a)) spots.push([from, to]);
   };
   numbersIn(text)
     // "two", "3 teams" and "2025" are not results worth bold.
@@ -137,7 +141,7 @@ export function tailor({ person, facts, job, template, today, previous }: Tailor
   const draft: CvContent = { fullName: person.fullName, contactLine: richer, summary: { text: "", factIds: [] }, sections };
   const summary = previous?.summary;
   // The person's own summary is kept only while every word of it still holds for these facts.
-  if (summary && plainText(summary.text).trim() && !checkTruth({ content: { ...draft, sections: [], summary }, facts, job, today }).length) draft.summary = summary;
+  if (summary && plainText(summary.text).trim() && !checkTruth({ content: { ...draft, sections: [], summary }, facts, job, today }).length) draft.summary = { ...summary, text: emphasise(summary.text, scorer) };
 
   const cuts = proposeCuts(draft, template, scorer) ?? [];
   const content = without(draft, cuts.map((c) => c.id));

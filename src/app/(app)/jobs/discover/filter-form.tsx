@@ -3,15 +3,15 @@ import Form from "next/form";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
-import type { RecommendationFilters, RecommendationPage } from "@/lib/domain/discovery";
+import type { RecommendationPage } from "@/lib/domain/discovery";
 import { MARKETS, type Market } from "@/lib/domain/mobility";
-import { GROUP_KEYS, GROUPS, RECENCY } from "./view";
+import { GROUP_KEYS, GROUPS, RECENCY, type DiscoverFilters as Chosen } from "./view";
 
 const markets = Object.entries(MARKETS) as [Market, string][];
 
 /** A choice applies at once. The form stays mounted, so the control keeps the keyboard focus. */
-export function DiscoverFilters({ filters, counts, targets }: { filters: RecommendationFilters; counts: RecommendationPage["counts"]; targets: string[] }) {
-  const inAddress = { country: filters.countries[0] ?? "", group: filters.group as string, days: String(filters.days ?? ""), q: filters.q };
+export function DiscoverFilters({ filters, counts, targets }: { filters: Chosen; counts: RecommendationPage["counts"]; targets: string[] }) {
+  const inAddress = { country: filters.countries[0] ?? (filters.everywhere && targets.length ? "all" : ""), group: filters.group as string, days: String(filters.days ?? ""), q: filters.q };
   const [shown, setShown] = useState(inAddress);
   const [values, setValues] = useState(inAddress);
   if (JSON.stringify(shown) !== JSON.stringify(inAddress)) {
@@ -47,10 +47,11 @@ export function DiscoverFilters({ filters, counts, targets }: { filters: Recomme
       </div>
       <Field label="Country" className="col-span-2 sm:col-span-1">
         <Select {...select("country")}>
-          <option value="">All countries</option>
+          <option value="">{targets.length ? "All your target countries" : "All countries"}</option>
+          {targets.length > 0 && <option value="all">All countries</option>}
           {mine.length > 0 ? (
             <>
-              <optgroup label="Your target countries">{options(mine)}</optgroup>
+              <optgroup label="One target country">{options(mine)}</optgroup>
               <optgroup label="Other countries">{options(markets.filter((m) => !mine.includes(m)))}</optgroup>
             </>
           ) : (

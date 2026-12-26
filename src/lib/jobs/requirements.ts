@@ -261,6 +261,8 @@ function findYears(parts: Segment[]): Requirements["minYears"] {
       if (/\b(age|aged|old|usia|umur|berusia)\b/i.test(own) || /\b(maximum|max|maksimal|up to|no more than|less than|kurang dari)\s*$/i.test(clause)) return [];
       // "We have 30 years of experience" is about the firm.
       if (/\b(we|our|we've|firm|company|kami|perusahaan|founded|over|combined)\b/i.test(clause) && !/\b(you|candidates?|applicants?|at least|minimum|minimal|requires?)\b/i.test(clause)) return [];
+      // "2 years of university education" is study, not work.
+      if (/^\s*(of |in )?(full[- ]time |completed )?(a |an |your )?(university|college|higher|tertiary|undergraduate|bachelor\S*|degree|education|study|studies|studying|school\w*|kuliah|pendidikan)\b/i.test(p.text.slice(m.index + m[0].length))) return [];
       const word = m[1]!.toLowerCase();
       const years = /^\d/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word);
       // "5+ years in sales, ideally in software" asks for the years. Only the kind is a preference.

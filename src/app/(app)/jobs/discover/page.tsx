@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { formatDateTime, todayIn } from "@/lib/dates";
-import type { RecommendationFilters, RecommendationPage } from "@/lib/domain/discovery";
+import type { RecommendationPage } from "@/lib/domain/discovery";
 import { missingForDiscovery } from "@/lib/profile/suggestions";
 import { plural } from "@/lib/utils";
 import { JobTabs } from "../job-tabs";
@@ -14,7 +14,7 @@ import { RefreshButton } from "./refresh-button";
 import { OtherGroups, RoleGroup } from "./role-list";
 import { listRecommendations, nextRefreshAt, PAGE_SIZE } from "./source";
 import { AddOwn, SourcesPanel } from "./sources-panel";
-import { discoverHref, discoverTitle, GROUP_KEYS, isFiltered, pageRange, readDiscoverFilters } from "./view";
+import { discoverHref, discoverTitle, GROUP_KEYS, isFiltered, noneAnswered, pageRange, readDiscoverFilters, type DiscoverFilters as DiscoverFiltersValue } from "./view";
 
 export const metadata: Metadata = { title: "Discover jobs" };
 
@@ -24,8 +24,9 @@ const link = "font-semibold text-accent-strong underline";
 export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/discover">) {
   const user = await requireUser();
   const filters = readDiscoverFilters(await searchParams);
-  const page = await listRecommendations(user, filters);
-  const { timeZone, targetRoles, targetCountries } = user.profile;
+  const { timeZone, targetCountries } = user.profile;
+  const ownCountries = !filters.everywhere && !filters.countries.length && targetCountries.length > 0;
+  const page = await listRecommendations(user, ownCountries ? { ...filters, countries: targetCountries } : filters);
   const { items, counts, refreshedAt, sources } = page;
   const missing = missingForDiscovery(user.profile);
   const groups = GROUP_KEYS.filter((g) => counts[g] > 0 && (filters.group === "all" || filters.group === g));
@@ -38,7 +39,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
     <>
       <JobTabs current="discover" />
       <PageHeader
-        title={discoverTitle(page, filters, targetRoles.length + targetCountries.length > 0)}
+        title={discoverTitle(page, filters, ownCountries)}
         lead="Open roles from public job feeds. Each one links to the original posting."
         actions={
           <RefreshButton
@@ -77,11 +78,12 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
 }
 
 function SourceTrouble({ sources, hasItems }: { sources: RecommendationPage["sources"]; hasItems: boolean }) {
-  const failed = sources.filter((s) => !s.ok).length;
+  const read = sources.filter((s) => s.checkedAt);
+  const failed = read.filter((s) => !s.ok).length;
   if (!failed) return null;
-  const all = failed === sources.length;
+  const all = failed === read.length;
   return (
-    <Notice tone="warning" title={all ? "None of the sources could be read at the last check" : `${failed} of ${sources.length} sources could not be read at the last check`}>
+    <Notice tone="warning" title={all ? "None of the sources could be read at the last check" : `${failed} of ${read.length} sources could not be read at the last check`}>
       {all ? (hasItems ? "The roles below are from an earlier check and may have closed." : "This says nothing about whether there are open roles. Try again later.") : "Roles from them may be missing or out of date."}{" "}
       <a href="#sources" className={link}>
         See which and why
@@ -90,7 +92,7 @@ function SourceTrouble({ sources, hasItems }: { sources: RecommendationPage["sou
   );
 }
 
-function Empty({ page, filters }: { page: RecommendationPage; filters: RecommendationFilters }) {
+function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverFiltersValue }) {
   if (page.total > 0)
     return (
       <Exhibit title="Nothing on this page">
@@ -123,11 +125,11 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: Recommend
             </Button>
           }
         >
-          Try another country or a longer period.
+          Try another country, all countries, or a longer period.
         </EmptyState>
       </Exhibit>
     );
-  if (page.sources.length > 0 && page.sources.every((s) => !s.ok))
+  if (noneAnswered(page.sources))
     return (
       <Exhibit title="No results">
         <EmptyState title="There is nothing to show until a source can be read" action={<AddOwn />}>
@@ -151,7 +153,7 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: Recommend
   );
 }
 
-function Pages({ filters, shown, total }: { filters: RecommendationFilters; shown: number; total: number }) {
+function Pages({ filters, shown, total }: { filters: DiscoverFiltersValue; shown: number; total: number }) {
   const { from, to, pages } = pageRange({ page: filters.page, shown, total, size: PAGE_SIZE });
   return (
     <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">

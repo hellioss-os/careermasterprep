@@ -23,6 +23,11 @@ describe("kind of work", () => {
   ])("%s in %s", (title, department, expected) => expect(familiesOf(title, department)).toEqual(expected));
 });
 
+it("leaves out manual and shift work under an office word", () => {
+  for (const title of ["Daily Worker - Operational and Support Staff", "Operations Crew", "Machine Operator", "Fleet Assistant"]) expect(familiesOf(title, "Operations"), title).toEqual([]);
+  expect(familiesOf("Operations Analyst")).toContain("operations");
+});
+
 describe("career stage", () => {
   it.each([
     ["Consulting Intern", null, "early"],

@@ -91,8 +91,8 @@ const twoPage: TemplateSpec = {
   firstBaseline: 43.3,
   nextBaseline: 40.6,
   lastBaseline: 813.6,
-  // The reference has 9 pt. The product rule is 9.5 pt or more, so the text is a little larger here.
-  body: [body],
+  // The reference has 9 pt. Shorter CVs get larger text.
+  body: [body, 9.25, 9],
   rule: { below: 3.2, width: 1, color: "#000000" },
   linkColor: "#1155cc",
   dotSize: 9,

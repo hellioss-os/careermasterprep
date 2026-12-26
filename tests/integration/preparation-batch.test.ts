@@ -1,13 +1,13 @@
 import { expect, it, vi } from "vitest";
 import * as core from "@/server/preparation/core";
-import { savePosting } from "@/server/preparation/posting";
+import { savePosting } from "@/server/discovery/core";
 import { listEvents } from "@/server/preparation/queries";
 import { selectionSchema } from "@/server/preparation/schemas";
 import { prepareNext } from "@/server/preparation/work";
 import { describeDb } from "./helpers";
 import { apps, choose, cvs, freshPeople, job, owner, rowsOf, runAll, start } from "./preparation-kit";
 
-vi.mock("@/server/preparation/posting", () => ({ savePosting: vi.fn() }));
+vi.mock("@/server/discovery/core", () => ({ savePosting: vi.fn() }));
 
 describeDb("preparing many applications: choosing jobs and working through them", () => {
   freshPeople();

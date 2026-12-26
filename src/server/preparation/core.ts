@@ -11,7 +11,7 @@ import { isSent } from "@/lib/tracker/stages";
 import { plural } from "@/lib/utils";
 import { changeStage, listOf } from "@/server/applications/core";
 import { checkSubmittedOn } from "@/server/applications/service";
-import * as posting from "./posting";
+import * as posting from "@/server/discovery/core";
 import { loadPreparations, type PreparationView } from "./queries";
 import type { Selection } from "./schemas";
 

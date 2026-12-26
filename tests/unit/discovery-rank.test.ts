@@ -63,8 +63,18 @@ describe("groups", () => {
     expect(rank("Open to Singaporeans and PRs only.", { countries: ["SG"] }, { workAuthorizations: [] }).group).toBe("unverified");
     expect(rank("Khusus Warga Negara Indonesia.", { countries: ["ID"] }).group).toBe("open_to_you");
   });
-  it("lets one year more than theirs through, and anything when they gave none", () => {
-    expect(rank("At least 1 year of experience in consulting.").group).toBe("unverified");
+  it("does not take years of study for years of work", () => {
+    expect(rank("At least 2 years of university education, or equivalent work experience.").group).toBe("unverified");
+    expect(findRequirements("You have completed three years of undergraduate study and have some work experience.").minYears).toBeNull();
+    expect(findRequirements("A degree and 3 years of experience in consulting.").minYears?.years).toBe(3);
+  });
+  it("lets two years more than theirs through with a note, and stops at more", () => {
+    const two = rank("At least 2 years of experience in consulting.");
+    expect(two.group).toBe("unverified");
+    expect(two.reasons.join(" ")).toMatch(/asks for 2 years of experience and you gave 0.*[Ii]nternships/);
+    expect(rank("At least 3 years of experience in consulting.").group).toBe("excluded");
+  });
+  it("lets anything through when they gave none", () => {
     expect(rank("At least 3 years of experience in consulting.", {}, { experienceYears: null }).group).toBe("unverified");
     expect(rank("At least 3 years of experience in consulting.", {}, { experienceYears: 2 }).group).toBe("unverified");
   });
@@ -106,10 +116,27 @@ describe("relevance", () => {
     expect(near.relevance!).toBeGreaterThan(far.relevance!);
     expect(far.relevance).toBe(0);
   });
+  it("puts roles near the target above roles that only share a broad field", () => {
+    const who = { targetRoles: ["Strategy analyst", "Consulting analyst", "Operations analyst", "Commercial analyst"] };
+    const score = (title: string, department: string | null = null) => rank("Work with clients.", { title, department }, who).relevance!;
+    const order = [score("Strategy Analyst"), score("Strategy Consulting Intern"), score("Sales Executive"), score("Associate", "Sales")];
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+    expect(new Set(order).size).toBe(4);
+    expect(score("Operations Intern")).toBeGreaterThan(score("Operations Specialist"));
+  });
   it("drops for a language they have not listed", () => {
     const r = rank("Requirements:\n- Fluent German is required.");
     expect(r.relevance!).toBeLessThan(rank("Work with clients.").relevance!);
     expect(r.relevanceReasons.join(" ")).toContain("German");
+  });
+  it("reads a language in the title", () => {
+    const plain = rank("Work with clients.", { title: "Operations Analyst" });
+    for (const title of ["Operations Analyst (Thai Speaker)", "Operations Analyst - Mandarin speaking"]) {
+      const r = rank("Work with clients.", { title });
+      expect(r.relevance!, title).toBeLessThan(plain.relevance!);
+      expect(r.relevanceReasons.join(" ")).toMatch(/asks for (Thai|Mandarin|Chinese)/);
+    }
+    expect(rank("Work with clients.", { title: "Operations Analyst (English Speaker)" }).relevance).toBe(plain.relevance);
   });
   it("counts skills their confirmed facts show", () => {
     const facts = [{ kind: "project" as const, title: "Survey", organization: "", detail: "Built an Excel model" }];

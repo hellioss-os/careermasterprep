@@ -1,5 +1,6 @@
 import type { FactInput } from "@/lib/ai/types";
-import { contentFactIds, printable } from "@/lib/cv/content";
+import { printable } from "@/lib/cv/blocks";
+import { contentFactIds } from "@/lib/cv/content";
 import type { CvContent } from "@/lib/domain/cv";
 
 export type ComparedLine<F> = { id: string; text: string; facts: F[]; /** The words are not found as they are in the linked facts. */ changed: boolean };

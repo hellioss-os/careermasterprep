@@ -1,11 +1,12 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { careerFacts, cvRevisions, cvVersions, db, jobs } from "@/db";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { careerFacts, cvRevisions, cvVersions, db, documents, jobs } from "@/db";
 import { runAI } from "@/lib/ai";
 import { blankContent, cleanContent, contentFactIds, contentFromFacts, copyContent, filterFactLinks } from "@/lib/cv/content";
 import { DocxEditError, editParagraphs, type ParagraphEdit } from "@/lib/cv/docx-edit";
 import { factKey, factsFromText } from "@/lib/cv/facts-from-text";
+import { startingHeader } from "@/lib/cv/header";
 import type { CreateVersionInput, SaveVersionInput } from "@/lib/cv/schemas";
 import { plainText } from "@/lib/cv/text";
 import { allBullets, reviewEdits, type Suggestion } from "@/lib/cv/suggestions";
@@ -41,6 +42,17 @@ async function requireJob(userId: string, jobId: string | null) {
   if (!job) throw new UserError("That job no longer exists.");
 }
 
+/** The text of the CV the person uploaded last, or null. */
+export async function uploadedText(userId: string): Promise<string | null> {
+  const [row] = await db()
+    .select({ text: documents.extractedText })
+    .from(documents)
+    .where(and(eq(documents.userId, userId), isNotNull(documents.extractedText)))
+    .orderBy(desc(documents.createdAt))
+    .limit(1);
+  return row?.text ?? null;
+}
+
 export async function createVersion(user: CvUser, input: CreateVersionInput): Promise<string> {
   await requireJob(user.id, input.jobId);
   const base = { userId: user.id, name: input.name, jobId: input.jobId, template: input.template ?? "standard" };
@@ -60,7 +72,9 @@ export async function createVersion(user: CvUser, input: CreateVersionInput): Pr
     const facts = await listConfirmedFacts(user.id);
     if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page, or start from a blank CV.");
     reason = "Made from your confirmed facts";
-    values = { ...base, content: contentFromFacts(person, facts, todayIn(user.timeZone)) };
+    const today = todayIn(user.timeZone);
+    const { contactLine, summary } = startingHeader({ email: user.email, previous: null, uploaded: await uploadedText(user.id), facts, today });
+    values = { ...base, content: { ...contentFromFacts({ ...person, contactLine }, facts, today), summary } };
   } else {
     values = { ...base, content: blankContent(person.fullName, person.contactLine) };
   }
