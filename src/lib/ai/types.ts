@@ -49,11 +49,19 @@ export const interviewScoreSchema = z.object({
 });
 export type InterviewScore = z.infer<typeof interviewScoreSchema>;
 
+export type CoverLetterInput = { job: AnalyzeJobInput["job"]; facts: FactInput[]; fullName: string };
+export const coverLetterSchema = z.object({
+  paragraphs: z.array(z.object({ text: z.string().min(1).max(1200), factIds: z.array(z.string()).max(8) })).min(2).max(5),
+});
+export type CoverLetter = z.infer<typeof coverLetterSchema>;
+
 /** Every method validates its output and throws AIError on failure. Callers go through runAI. */
 export interface AIProvider {
   readonly model: string;
   analyzeJob(input: AnalyzeJobInput): Promise<JobAnalysis>;
   suggestCvEdits(input: SuggestCvEditsInput): Promise<CvEdits>;
+  /** Every paragraph names the facts behind it. The caller still runs the truth check on the text. */
+  draftCoverLetter(input: CoverLetterInput): Promise<CoverLetter>;
   generateInterviewTurn(input: InterviewTurnInput): Promise<InterviewReply>;
   scoreInterview(input: ScoreInterviewInput): Promise<InterviewScore>;
 }

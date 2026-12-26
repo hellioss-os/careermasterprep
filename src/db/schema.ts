@@ -15,6 +15,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { CvContent } from "@/lib/domain/cv";
+import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { Sponsorship } from "@/lib/domain/mobility";
+import type { CvTemplate, PreparationStatus } from "@/lib/domain/preparation";
 import type { FitDimension, FitGate, JobRequirements } from "@/lib/domain/fit";
 import type { InterviewState, RubricScore } from "@/lib/domain/interview";
 import type { Language, WorkAuthorization } from "@/lib/domain/profile";
@@ -51,7 +54,9 @@ export const jobStatus = pgEnum("job_status", ["saved", "applied", "dismissed"])
 export const engine = pgEnum("engine", ["rules", "ai", "demo"]);
 export const applicationStage = pgEnum("application_stage", [
   "preparing",
+  "prepared",
   "submitted",
+  "screening",
   "assessment",
   "interview",
   "offer",
@@ -78,6 +83,12 @@ export const profiles = pgTable("profiles", {
   graduationMonth: text("graduation_month"),
   languages: jsonb("languages").$type<Language[]>().notNull().default([]),
   workAuthorizations: jsonb("work_authorizations").$type<WorkAuthorization[]>().notNull().default([]),
+  /** ISO code, declared by the person. Null when not given. */
+  nationality: text("nationality"),
+  /** ISO codes of the countries they would work in. */
+  targetCountries: text("target_countries").array().notNull().default(sql`'{}'::text[]`),
+  /** Full years of work after study. Internships do not count. Null when not given. */
+  experienceYears: integer("experience_years"),
   salaryPreference: text("salary_preference").notNull().default(""),
   timeZone: text("time_zone").notNull().default("Asia/Jakarta"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
@@ -148,6 +159,9 @@ export const jobs = pgTable(
     url: text("url"),
     canonicalUrl: text("canonical_url"),
     description: text("description").notNull().default(""),
+    /** The public posting it was saved from, when it came from a recommendation. */
+    postingId: uuid("posting_id").references(() => postings.id, { onDelete: "set null" }),
+    sponsorship: jsonb("sponsorship").$type<Sponsorship>(),
     requirements: jsonb("requirements").$type<JobRequirements>(),
     /** Normalised URL, or company|title|location. Unique per person. */
     dedupeKey: text("dedupe_key").notNull(),
@@ -190,11 +204,148 @@ export const cvVersions = pgTable(
     parentId: uuid("parent_id"),
     jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
     content: jsonb("content").$type<CvContent>(),
+    template: text("template").$type<CvTemplate>().notNull().default("standard"),
     isSample: boolean("is_sample").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index().on(t.userId, t.updatedAt), index().on(t.documentId), index().on(t.jobId)],
+);
+
+/** Every saved state of a CV version, so an earlier one can be brought back. Append-only. */
+export const cvRevisions = pgTable(
+  "cv_revisions",
+  {
+    id: id(),
+    userId: owner(),
+    cvVersionId: uuid("cv_version_id")
+      .notNull()
+      .references(() => cvVersions.id, { onDelete: "cascade" }),
+    content: jsonb("content").$type<CvContent>().notNull(),
+    template: text("template").$type<CvTemplate>().notNull(),
+    /** What made it: "Saved", "Tailored for …", "Restored". */
+    reason: text("reason").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.cvVersionId, t.createdAt), index().on(t.userId)],
+);
+
+/** Public vacancies read from employers' own feeds. Holds nothing about any person. */
+export const postings = pgTable(
+  "postings",
+  {
+    id: id(),
+    adapter: text("adapter").$type<SourceAdapter>().notNull(),
+    /** The employer's board on that system. */
+    board: text("board").notNull(),
+    externalId: text("external_id").notNull(),
+    title: text("title").notNull(),
+    company: text("company").notNull(),
+    location: text("location"),
+    /** ISO codes, only when the feed or the location text names the country. */
+    countries: text("countries").array().notNull().default(sql`'{}'::text[]`),
+    employmentType: text("employment_type"),
+    department: text("department"),
+    url: text("url").notNull(),
+    description: text("description").notNull(),
+    postedOn: date("posted_on"),
+    sponsorship: jsonb("sponsorship").$type<Sponsorship>().notNull(),
+    requirements: jsonb("requirements").$type<JobRequirements>(),
+    /** Same company, title and place on two boards share this. */
+    dedupeKey: text("dedupe_key").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when the feed stops listing it. */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("postings_source_idx").on(t.adapter, t.board, t.externalId), index().on(t.closedAt, t.postedOn), index().on(t.dedupeKey)],
+);
+
+/** The latest reading of each board. */
+export const sourceChecks = pgTable(
+  "source_checks",
+  {
+    adapter: text("adapter").$type<SourceAdapter>().notNull(),
+    board: text("board").notNull(),
+    company: text("company").notNull(),
+    ok: boolean("ok").notNull(),
+    problem: text("problem"),
+    openRoles: integer("open_roles").notNull().default(0),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.adapter, t.board] })],
+);
+
+export const dismissedPostings = pgTable(
+  "dismissed_postings",
+  {
+    userId: owner(),
+    postingId: uuid("posting_id")
+      .notNull()
+      .references(() => postings.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.postingId] }), index().on(t.postingId)],
+);
+
+export const preparationBatches = pgTable(
+  "preparation_batches",
+  { id: id(), userId: owner(), template: text("template").$type<CvTemplate>().notNull(), withCoverLetter: boolean("with_cover_letter").notNull().default(false), cancelledAt: timestamp("cancelled_at", { withTimezone: true }), createdAt: createdAt() },
+  (t) => [index().on(t.userId, t.createdAt)],
+);
+
+export const preparations = pgTable(
+  "preparations",
+  {
+    id: id(),
+    userId: owner(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => preparationBatches.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    applicationId: uuid("application_id").references(() => applications.id, { onDelete: "set null" }),
+    cvVersionId: uuid("cv_version_id").references(() => cvVersions.id, { onDelete: "set null" }),
+    status: text("status").$type<PreparationStatus>().notNull().default("queued"),
+    coverLetter: text("cover_letter"),
+    coverLetterEngine: engine("cover_letter_engine"),
+    /** Plain reason when it failed, or what the person has to look at. */
+    note: text("note").notNull().default(""),
+    /** Order in the batch. */
+    position: integer("position").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.batchId, t.position),
+    index().on(t.userId, t.status),
+    index().on(t.applicationId),
+    index().on(t.cvVersionId),
+    // A job can be in work only once. Finished, failed and cancelled ones do not count.
+    uniqueIndex("preparations_open_job_idx")
+      .on(t.userId, t.jobId)
+      .where(sql`status in ('queued', 'preparing', 'needs_review', 'approved', 'awaiting_user_submission')`),
+  ],
+);
+
+/** Append-only record of what happened to a preparation, and who did it: the person or the app. */
+export const preparationEvents = pgTable(
+  "preparation_events",
+  {
+    id: id(),
+    userId: owner(),
+    preparationId: uuid("preparation_id")
+      .notNull()
+      .references(() => preparations.id, { onDelete: "cascade" }),
+    actor: text("actor").$type<"person" | "app">().notNull(),
+    fromStatus: text("from_status").$type<PreparationStatus>(),
+    toStatus: text("to_status").$type<PreparationStatus>().notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.preparationId, t.createdAt), index().on(t.userId)],
 );
 
 export const applications = pgTable(
@@ -361,6 +512,12 @@ export type CareerFact = typeof careerFacts.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type JobFit = typeof jobFits.$inferSelect;
 export type CvVersion = typeof cvVersions.$inferSelect;
+export type CvRevision = typeof cvRevisions.$inferSelect;
+export type Posting = typeof postings.$inferSelect;
+export type SourceCheck = typeof sourceChecks.$inferSelect;
+export type PreparationBatch = typeof preparationBatches.$inferSelect;
+export type Preparation = typeof preparations.$inferSelect;
+export type PreparationEvent = typeof preparationEvents.$inferSelect;
 export type Application = typeof applications.$inferSelect;
 export type ApplicationEvent = typeof applicationEvents.$inferSelect;
 export type Message = typeof messages.$inferSelect;

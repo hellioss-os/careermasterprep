@@ -21,3 +21,7 @@ replica/references/**/measure.json
 replica/checks/
 .claude/worktrees/
 AGENTS.md
+# References for the CV templates: a real person's screenshot and the owner's private CV. Never published.
+/references/
+*PRIVATE*
+generated-cvs/

@@ -76,6 +76,10 @@ export function applicationTitle(a: ListedApplication & { submittedOn: string | 
       if (days === 0) return `Today is the last day to apply to ${company}`;
       return `${days} ${days === 1 ? "day" : "days"} left to apply to ${company}`;
     }
+    case "prepared":
+      return `Your application to ${company} is ready to send`;
+    case "screening":
+      return `${company} is reviewing your application`;
     case "submitted":
       return a.submittedOn && a.submittedOn <= today ? `You applied to ${company} ${relativeDay(a.submittedOn, today)}` : `You are waiting to hear from ${company}`;
     case "assessment":

@@ -70,3 +70,21 @@ your report and work around it inside your own folder.
 - Start an application from a job: call `createApplication(user.id, { jobId, company, roleTitle, … })`, then go to `/applications/[id]`.
 - Practise for an application: `/interview?application=<id>`. Tailor a CV for a job: `/cv?job=<id>`. Facts found in a CV are inserted into `career_facts` as
   `status: "suggested"` with `sourceDocumentId` and `sourceQuote`; `/profile` is where the person confirms them.
+
+# V5 additions
+Frozen by the coordinator: `src/db/schema.ts`, `src/lib/domain/{mobility,discovery,preparation,stages}.ts`, `src/lib/ai/**`, and these signatures.
+
+| Function | Owner | Used by |
+| --- | --- | --- |
+| `listRecommendations(user: CurrentUser, filters: RecommendationFilters): Promise<RecommendationPage>` in `src/server/discovery/queries.ts` | Discovery | Discover screen |
+| `savePosting(userId, postingId): Promise<string>` (job id, same one when saved before) and `dismissPosting(userId, postingId)` in `src/server/discovery/core.ts` | Discovery | Discover screen, Preparation |
+| `createTailoredCv(user, { jobId, name, template }): Promise<TailoredCv>` in `src/server/cv/tailor.ts` | CV | Preparation |
+| `prepareSelection({ postingIds, jobIds, template, withCoverLetter })`, a server action returning `{ batchId }`, in `src/server/preparation/actions.ts` | Preparation | Discover screen, job list |
+
+- **Private references.** `private/v5/` (git-ignored, in the main checkout at `/home/user/careermasterprep/private/v5/`) holds a real person's screenshot and the owner's own CV. Never copy text, names, numbers or images from them into code, tests,
+  fixtures, comments, documents, commits, logs or reports. Tests use invented people. Look at them only to match layout and to check rendering locally.
+- **Sources.** Only documented public feeds. No sign-in, no scraping of pages, no LinkedIn, Indeed, Glassdoor, Glints or JobStreet. A failed source is shown as failed.
+- **Sponsorship.** `unknown` unless evidence says otherwise. An employer on an official register means `possible`, never `explicit`. Every claim carries its link, date and country.
+- **Submitting.** The app opens the employer's page. Only the person sets `submitted`.
+- **Stages.** `prepared` means the documents are approved. It is not `submitted`.
+- **CV text.** Bullets and summaries may contain `**bold**`. Every check and every plain-text use strips the markers first.

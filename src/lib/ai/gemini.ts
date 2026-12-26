@@ -3,6 +3,7 @@ import { ApiError, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import {
   AIError,
+  coverLetterSchema,
   cvEditsSchema,
   interviewReplySchema,
   interviewScoreSchema,
@@ -109,6 +110,16 @@ export function createGeminiProvider(options: { apiKey: string; model: string; b
       const bullets = new Set(input.bullets.map((b) => b.id));
       const facts = new Set(input.facts.map((f) => f.id));
       return { edits: result.edits.filter((e) => bullets.has(e.bulletId) && e.factIds.every((id) => facts.has(id))) };
+    },
+
+    async draftCoverLetter(input) {
+      const result = await ask(
+        coverLetterSchema,
+        "Draft a short, specific cover letter for DATA.job from DATA.facts, in 3 or 4 paragraphs and under 300 words. Name the factIds each paragraph rests on. Use an empty list only for a paragraph that claims nothing about the person. Do not invent reasons, numbers or experience.",
+        input,
+      );
+      const facts = new Set(input.facts.map((f) => f.id));
+      return { paragraphs: result.paragraphs.filter((p) => p.factIds.every((id) => facts.has(id))) };
     },
 
     generateInterviewTurn: (input) =>
