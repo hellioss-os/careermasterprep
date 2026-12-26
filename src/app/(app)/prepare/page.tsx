@@ -11,6 +11,7 @@ import { batchTitle, progress } from "@/lib/preparation/status";
 import { countWord } from "@/lib/tracker/words";
 import { plural } from "@/lib/utils";
 import { listBatches } from "@/server/preparation/queries";
+import { JobTabs } from "../jobs/job-tabs";
 import { STATUS_TONES } from "./tones";
 
 export const metadata: Metadata = { title: "Prepared applications" };
@@ -33,6 +34,7 @@ export default async function PreparePage() {
   const batches = await listBatches(user.id);
   return (
     <>
+      <JobTabs current="prepare" />
       <PageHeader
         title={title(batches)}
         lead="Each job gets its own CV. You approve it, and you send it on the employer’s page."

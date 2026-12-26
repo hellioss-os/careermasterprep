@@ -16,6 +16,7 @@ import { employerPage, SUBMISSION_CAPABILITIES, SYSTEMS } from "@/lib/preparatio
 import { stageLabel } from "@/lib/tracker/stages";
 import { plural } from "@/lib/utils";
 import { getBatch, type PreparationView } from "@/server/preparation/queries";
+import { SponsorshipBadge } from "../../jobs/evidence";
 import { STATUS_TONES } from "../tones";
 import { ApproveAll } from "./approve-all";
 import { Approve, PrepareAnyway, Remove, Retry } from "./row-actions";
@@ -112,6 +113,14 @@ function Row({ row, today }: { row: PreparationView; today: string }) {
             <li className="flex flex-wrap items-center gap-2">
               Fit: {row.fit.band}
               {row.fit.score !== null && `, ${row.fit.score} out of 100`} <EngineBadge engine="rules" />
+            </li>
+          )}
+          {job.sponsorship && (
+            <li className="flex flex-wrap items-center gap-2">
+              <SponsorshipBadge status={job.sponsorship.status} />
+              <Link href={`/jobs/${job.id}`} className={link}>
+                See the evidence
+              </Link>
             </li>
           )}
           {row.failedGates.map((g) => (

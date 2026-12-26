@@ -36,6 +36,7 @@ export async function loadPreparations(userId: string, which: { batchId: string 
         deadline: jobs.deadline,
         description: jobs.description,
         requirements: jobs.requirements,
+        sponsorship: jobs.sponsorship,
         isSample: jobs.isSample,
       },
       adapter: postings.adapter,

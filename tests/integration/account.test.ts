@@ -1,6 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, getTableColumns, is } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { applications, careerFacts, db, documents, jobs, messages } from "@/db";
+import * as schema from "@/db/schema";
 import { createApplication } from "@/server/applications/core";
 import { exportAccount } from "@/server/account/export";
 import { hasSampleData, loadSampleData, removeSampleData } from "@/server/account/sample";
@@ -37,6 +39,13 @@ describeDb("account", () => {
       .insert(careerFacts)
       .values([fact(owner.id, "Excel", "confirmed"), fact(owner.id, "SQL", "suggested"), fact(owner.id, "R", "rejected"), fact(stranger.id, "Python", "confirmed")]);
     expect((await listConfirmedFacts(owner.id)).map((f) => f.title)).toEqual(["Excel"]);
+  });
+
+  it("exports every table that belongs to a person", async () => {
+    const owned = Object.entries(schema).filter(([, t]) => is(t, PgTable) && "userId" in getTableColumns(t) && t !== schema.profiles && t !== schema.aiRuns);
+    expect(owned.length).toBeGreaterThan(12);
+    const exported = await exportAccount(owner.id);
+    for (const [name] of owned) expect(exported, name).toHaveProperty(name);
   });
 
   it("exports the owner's data without storage locations or other people's records", async () => {

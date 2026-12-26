@@ -14,9 +14,11 @@ import { SelectionBar } from "./selection";
 
 export const metadata: Metadata = { title: "My jobs" };
 
-const STATUS_LABELS = { saved: "Saved", applied: "Applied", dismissed: "Dismissed" };
+const STATUS_LABELS = { saved: "Saved", applied: "In progress", dismissed: "Dismissed" };
+/** After a number of jobs. Having an application does not mean it was sent. */
+const COUNTED = { saved: "saved", applied: "with an application", dismissed: "dismissed" };
 const EMPTY = {
-  saved: { title: "No saved jobs", body: "Jobs you add appear here until you apply or dismiss them." },
+  saved: { title: "No saved jobs", body: "Jobs you add appear here until you start an application or dismiss them." },
   applied: { title: "No jobs with an application yet", body: "Open a saved job and start an application. The job then moves here." },
   dismissed: { title: "No dismissed jobs", body: "Jobs you decide against are kept here, so you can bring them back." },
 };
@@ -82,7 +84,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           rows={rows}
           today={today}
           timeZone={timeZone}
-          title={filters.q ? `${plural(rows.length, "result")} for “${filters.q}”` : plural(rows.length, `${filters.status} job`)}
+          title={filters.q ? `${plural(rows.length, "result")} for “${filters.q}”` : `${plural(rows.length, "job")} ${COUNTED[filters.status]}`}
           source={`jobs you added, in this order: ${SORTS[filters.sort].toLowerCase()}`}
           empty={
             filters.q ? (
@@ -94,7 +96,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                   </Button>
                 }
               >
-                The search looks at titles, companies and locations of {filters.status} jobs.
+                The search looks at the title, company and location of jobs {COUNTED[filters.status]}.
               </EmptyState>
             ) : (
               <EmptyState title={EMPTY[filters.status].title}>{EMPTY[filters.status].body}</EmptyState>

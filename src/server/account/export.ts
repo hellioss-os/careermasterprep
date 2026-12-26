@@ -5,8 +5,10 @@ import {
   applications,
   assessmentAttempts,
   careerFacts,
+  cvRevisions,
   cvVersions,
   db,
+  dismissedPostings,
   documents,
   interviewFeedback,
   interviewSessions,
@@ -14,6 +16,9 @@ import {
   jobFits,
   jobs,
   messages,
+  preparationBatches,
+  preparationEvents,
+  preparations,
   profiles,
 } from "@/db";
 
@@ -23,7 +28,7 @@ export async function exportAccount(userId: string) {
   const { storageKey: _key, ...documentColumns } = getTableColumns(documents);
   const { state: _state, ...sessionColumns } = getTableColumns(interviewSessions);
   const d = db();
-  const [profile, facts, files, jobRows, fits, cvs, apps, events, msgs, sessions, turns, feedback, attempts] = await Promise.all([
+  const [profile, facts, files, jobRows, fits, cvs, apps, events, msgs, sessions, turns, feedback, attempts, revisions, batches, prepared, preparedEvents, dismissed] = await Promise.all([
     d.select().from(profiles).where(eq(profiles.userId, userId)),
     d.select().from(careerFacts).where(eq(careerFacts.userId, userId)),
     d.select(documentColumns).from(documents).where(eq(documents.userId, userId)),
@@ -37,6 +42,11 @@ export async function exportAccount(userId: string) {
     d.select().from(interviewTurns).where(eq(interviewTurns.userId, userId)),
     d.select().from(interviewFeedback).where(eq(interviewFeedback.userId, userId)),
     d.select().from(assessmentAttempts).where(eq(assessmentAttempts.userId, userId)),
+    d.select().from(cvRevisions).where(eq(cvRevisions.userId, userId)),
+    d.select().from(preparationBatches).where(eq(preparationBatches.userId, userId)),
+    d.select().from(preparations).where(eq(preparations.userId, userId)),
+    d.select().from(preparationEvents).where(eq(preparationEvents.userId, userId)),
+    d.select().from(dismissedPostings).where(eq(dismissedPostings.userId, userId)),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -53,5 +63,10 @@ export async function exportAccount(userId: string) {
     interviewTurns: turns,
     interviewFeedback: feedback,
     assessmentAttempts: attempts,
+    cvRevisions: revisions,
+    preparationBatches: batches,
+    preparations: prepared,
+    preparationEvents: preparedEvents,
+    dismissedPostings: dismissed,
   };
 }

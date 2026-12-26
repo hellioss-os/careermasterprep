@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-const TABS = { discover: ["/jobs/discover", "Discover"], mine: ["/jobs", "My jobs"] } as const;
+const TABS = { discover: ["/jobs/discover", "Discover"], mine: ["/jobs", "My jobs"], prepare: ["/prepare", "Prepare"] } as const;
 
 export function JobTabs({ current }: { current: keyof typeof TABS }) {
   return (

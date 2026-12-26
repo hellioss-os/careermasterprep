@@ -33,8 +33,8 @@ test("select a saved job and see that preparing sends nothing", async ({ page })
   await page.goto("/jobs");
   await page.getByRole("checkbox", { name: /^Select / }).first().check();
   await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Applied 2" }).click();
-  await expect(page.getByRole("heading", { name: "2 applied jobs" })).toBeVisible();
+  await page.getByRole("link", { name: "In progress 2" }).click();
+  await expect(page.getByRole("heading", { name: "2 jobs with an application" })).toBeVisible();
   await page.getByRole("checkbox", { name: /^Select / }).first().check();
   await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Prepare" }).click();
