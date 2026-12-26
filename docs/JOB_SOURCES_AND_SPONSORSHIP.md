@@ -12,7 +12,10 @@ Batch preparation: prepared != submitted. User-approved queue can generate tailo
 
 | Source | Boards | State |
 | --- | --- | --- |
-
+| Greenhouse | 34 | Read daily once deployed |
+| SmartRecruiters | 18 | Read daily once deployed |
+| Ashby | 12 | Read daily once deployed |
+| Lever | 10 | Read daily once deployed |
 | Arbeitnow | 0 | Built and tested, off until the owner has its permission |
 | LinkedIn, Indeed, Glassdoor, Glints, JobStreet | none | Not read. Add a job by link or text. |
 | Workday and employers' own systems | none | No public feed. This is where most large consulting firms are: McKinsey, BCG, Bain, Kearney, Deloitte, EY, KPMG, PwC, Accenture. |
