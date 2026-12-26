@@ -2,7 +2,8 @@ import type { Evidence, Sponsorship } from "@/lib/domain/mobility";
 import { countriesIn } from "@/lib/jobs/places";
 import { findRequirements } from "@/lib/jobs/requirements";
 import { windowAround } from "@/lib/jobs/text";
-import { toCountryCode } from "./countries";
+import { marketsIn, toCountryCode } from "./countries";
+import { FOREIGN_REFUSAL, FOREIGN_SPONSOR, readRights } from "./rights";
 
 /*
  * What a vacancy itself says about sponsorship. The answer stays "unknown" unless the words are plain. Size, fame
@@ -57,8 +58,21 @@ const DUTY = /\b(you will|you['’]ll|responsib\w+|experience (with|in|of)|knowl
 /** A short line of a benefits list: "Visa sponsorship". */
 const LISTED_BENEFIT = /^(visa|work permit|employment pass)( (and|&) relocation)? sponsorship( (support|available|provided|offered|and relocation( support| assistance)?))?$/i;
 
-/** "We are particularly interested in people who may already work here" shuts nobody out. */
-const WISH = /\b(particularly interested|encourage|especially welcome|we (would )?(like|love|prefer))\b/i;
+/** "For engineers only", "for senior hires" and "to EU citizens" promise nothing to this reader. */
+const LIMITED = /\bonly\b|\b(limited|restricted|exclusive\w*|reserved) (to|for)\b/i;
+const FOR_WHOM = /\bsponsor\w*\b.*?\b(?:for|to)\b\s+(?!\w+\s+(?:visas?|permits?)\b)(.{1,60})/i;
+const FOR_ANYONE =
+  /^(this|that|all|any(one)?|you\b|your|those|people|individuals|work|live|relocate|move|join|help|enable|hire|bring|a (work|visa)|(the|our|an?|suitable|eligible|qualified|successful|selected|right|relevant|international|overseas|foreign|new|non-\w+|graduate|entry[- ]level|full-time|internship|intern|\s)*\s?(roles?|positions?|jobs?|vacanc(y|ies)|opportunit(y|ies)|candidates?|applicants?|employees|hires|talent|graduates|interns|person|individuals?|team|visas?|uk|united kingdom|eu|us|eligib\w+)\b)/i;
+const isLimited = (text: string) => {
+  const whom = FOR_WHOM.exec(text)?.[1]?.trim();
+  return LIMITED.test(text) || (whom !== undefined && (!FOR_ANYONE.test(whom) || /^(eu|eea|\w+) (citizens|nationals)\b/i.test(whom)));
+};
+
+const ABOUT_PERMISSION = /sponsor|visa|permit|passport|citizen|national|residen|clearance|right|authori[sz]|erlaubnis|vergunning|tillstånd|travail/i;
+const asksWhoYouAre = (text: string) => {
+  const rights = readRights(text);
+  return rights?.kind !== "unsettled" ? rights !== null : rights.personal;
+};
 
 type Passage = { text: string; reading: Reading };
 
@@ -78,6 +92,7 @@ export function readSentence(sentence: string): Reading | null {
   const sides = text.split(/\b(?:but|however|although|though)\b/i);
   const speaking = sides.filter((s) => SPONSOR.test(s));
   if (sides.length > 1 && speaking.length === 1 && REFUSES.test(speaking[0]!)) text = speaking[0]!;
+  if (FOREIGN_SPONSOR.test(text) && FOREIGN_REFUSAL.test(text)) return "refused";
   if (!SPONSOR.test(text)) return null;
   if (!PERMIT.test(text) && (!BARE.test(text) || OTHER_KIND.test(text))) return null;
   if (DUTY.test(text) && !REFUSES.test(text)) return null;
@@ -85,12 +100,12 @@ export function readSentence(sentence: string): Reading | null {
   // "We do sponsor visas, but not for every role" settles nothing, and neither does "may be available".
   if (CONDITIONAL.test(text)) return /\b(however|but|unless)\b/i.test(text) || !REFUSES.test(text) || /\b(not|cannot|can[’']?t) (all|every|guarantee|be guaranteed)|\bfor every\b|\bsuccessfully sponsor\b|\b(not|un)(able)?[^.]{0,30}\bin (some|certain)\b/i.test(text) ? "unsettled" : "refused";
   if (REFUSES.test(text)) return "refused";
-  if (OFFERS.test(text) || LISTED_BENEFIT.test(text.replace(/[.!]$/, ""))) return "offered";
+  if (OFFERS.test(text) || LISTED_BENEFIT.test(text.replace(/[.!]$/, ""))) return isLimited(text) ? "unsettled" : "offered";
   return "unsettled";
 }
 
 /** Countries a sentence names, as codes. */
-const named = (text: string) => countriesIn(text).flatMap((name) => toCountryCode(name) ?? []);
+const named = (text: string) => [...new Set([...countriesIn(text).flatMap((name) => toCountryCode(name) ?? []), ...marketsIn(text)])];
 
 export type PostingSource = {
   sourceName: string;
@@ -101,6 +116,35 @@ export type PostingSource = {
 };
 
 export const ALSO_ASKS_RIGHTS = "The vacancy also asks for an existing right to work. Ask the employer which applies to you.";
+/** For a line with a word such as visa, nationality or clearance that no rule settles. */
+export const UNREAD = "The app could not read this line about permits, nationality or clearance for certain.";
+const MENTIONED = "The vacancy mentions sponsorship without saying whether this role has it.";
+const MIXED = "The vacancy says different things about sponsorship.";
+const WISHED = "The vacancy names this as a wish, not as a rule.";
+
+export type RightsRule = "citizens" | "citizens_or_pr" | "clearance" | "right_to_work";
+/** The order is how strictly each one shuts people out. */
+const RIGHTS_CLAIMS: [RightsRule, string][] = [
+  ["citizens", "The vacancy asks for citizens."],
+  ["citizens_or_pr", "The vacancy asks for citizens or permanent residents."],
+  ["clearance", "The vacancy asks for security clearance or for years of residence."],
+  ["right_to_work", "The vacancy asks for an existing right to work."],
+];
+const LIMITED_TO_CITIZENS = "The vacancy limits sponsorship to citizens of certain places.";
+
+/** How strict the vacancy is about work rights and the line that says so, told from the claims this file wrote. */
+export function rightsEvidence(sponsorship: Sponsorship): { rule: RightsRule; evidence: Evidence } | null {
+  if (sponsorship.status !== "authorization_required" && sponsorship.status !== "none") return null;
+  for (const evidence of sponsorship.evidence) {
+    const rule = evidence.claim === LIMITED_TO_CITIZENS ? "citizens" : RIGHTS_CLAIMS.find(([, claim]) => claim === evidence.claim)?.[0];
+    if (rule) return { rule, evidence };
+  }
+  return null;
+}
+export const rightsRule = (sponsorship: Sponsorship): RightsRule | null => rightsEvidence(sponsorship)?.rule ?? null;
+
+/** Permission that is enough where a line also names citizens: "a citizen or hold a valid visa". */
+const OR_A_PERMIT = /\bor\b[^.]{0,60}\b(permit|visa|right to work|work(ing)? rights|authori[sz]ed|eligible to work|pass)\b/i;
 
 export function readSponsorship(description: string, source: PostingSource): Sponsorship {
   const { countries } = source;
@@ -112,66 +156,71 @@ export function readSponsorship(description: string, source: PostingSource): Spo
   const evidence = (claim: string, text: string): Evidence => {
     const at = named(text).filter((c) => countries.includes(c));
     const place = at.length === 1 ? at[0]! : countries.length === 1 ? countries[0]! : "";
-    const position = Math.max(0, text.search(SPONSOR));
-    return { claim, excerpt: windowAround(text, position, 500), sourceName: source.sourceName, sourceUrl: source.url, sourceDate: source.postedOn, checkedOn: source.checkedOn, jurisdiction: place };
+    return { claim, excerpt: windowAround(text, Math.max(0, text.search(ABOUT_PERMISSION)), 500), sourceName: source.sourceName, sourceUrl: source.url, sourceDate: source.postedOn, checkedOn: source.checkedOn, jurisdiction: place };
   };
 
   const all = passages(description);
   const found: Passage[] = [];
+  const demands: { rule: RightsRule; claim: string; text: string }[] = [];
+  const unread: { text: string; wish: boolean }[] = [];
   all.forEach((text, i) => {
-    if (!concerns(text)) return;
     const reading = readSentence(text);
-    if (!reading) return;
-    // "We sponsor visas. However, we cannot do this for every role." The second sentence takes the first one back.
-    const next = all[i + 1] ?? "";
-    const taken = reading === "offered" && /^(however|but|unfortunately|that said|please note|note that|this (depends|is subject))\b/i.test(next);
-    found.push(taken ? { text: `${text} ${next}`, reading: "unsettled" } : { text, reading });
+    const here = concerns(text);
+    if (reading && here) {
+      // "We sponsor visas. However, we cannot do this for every role." The second sentence takes the first one back.
+      const next = all[i + 1] ?? "";
+      const taken = reading === "offered" && /^(however|but|unfortunately|that said|please note|note that|this (depends|is subject))\b/i.test(next);
+      found.push(taken ? { text: `${text} ${next}`, reading: "unsettled" } : { text, reading });
+    }
+    const rights = readRights(text);
+    // Work done for others: "You will manage visa sponsorship for employees".
+    if (!rights || DUTY.test(text)) return;
+    if (rights.kind === "wish") unread.push({ text, wish: true });
+    else if (rights.kind === "unsettled") {
+      if (!reading && !/:$/.test(text)) unread.push({ text, wish: false });
+    } else if (here) {
+      if (!reading || rights.kind !== "right_to_work") demands.push({ rule: rights.kind, claim: RIGHTS_CLAIMS.find(([rule]) => rule === rights.kind)![1], text });
+    } else if (!reading) unread.push({ text, wish: false });
   });
+
+  // The job check reads the same text with its own rules, which know headings and preferences.
+  const asked = findRequirements(description).workAuthorization;
+  if (asked && !asked.preferred && concerns(asked.quote) && readRights(asked.quote)?.kind !== "wish") {
+    const rule = asked.rule !== "right_to_work" && OR_A_PERMIT.test(asked.quote) ? "right_to_work" : asked.rule;
+    const claim = SPONSOR.test(asked.quote) ? LIMITED_TO_CITIZENS : RIGHTS_CLAIMS.find(([r]) => r === rule)![1];
+    if (!readSentence(asked.quote) || rule !== "right_to_work") demands.push({ rule, claim, text: asked.quote });
+  }
+  const order = (rule: RightsRule) => RIGHTS_CLAIMS.findIndex(([r]) => r === rule);
+  const strict = demands.sort((a, b) => order(a.rule) - order(b.rule))[0];
+  const settledTexts = new Set(demands.map((d) => d.text));
+  const open = unread.filter((u, i) => !settledTexts.has(u.text) && unread.findIndex((o) => o.text === u.text) === i);
+  const shown = [...open.filter((u) => !u.wish), ...open.filter((u) => u.wish)].slice(0, 3).map((u) => evidence(u.wish ? WISHED : UNREAD, u.text));
+
   const offered = found.filter((p) => p.reading === "offered");
   const refused = found.filter((p) => p.reading === "refused");
   const unsettled = found.filter((p) => p.reading === "unsettled");
   const several = countries.length > 1;
 
-  const asked = findRequirements(description).workAuthorization;
-  const rights = asked && !asked.preferred && !WISH.test(asked.quote) && concerns(asked.quote) ? asked : null;
-
-  if (offered.length && !refused.length && !unsettled.some((p) => CONDITIONAL.test(p.text))) {
+  if (offered.length && !refused.length && !unsettled.some((p) => CONDITIONAL.test(p.text) || isLimited(p.text)) && (!strict || strict.rule === "right_to_work")) {
     const said = offered.slice(0, 3).map((p) => evidence("The vacancy says sponsorship is available.", p.text));
     // Both sentences often stand side by side, and leaving one out would give half the picture.
-    if (rights) said.push(evidence(ALSO_ASKS_RIGHTS, rights.quote));
-    return { status: "explicit", evidence: said };
+    if (strict) said.push(evidence(ALSO_ASKS_RIGHTS, strict.text));
+    return { status: "explicit", evidence: [...said, ...shown].slice(0, 6) };
   }
   if (refused.length && !offered.length) {
     // A refusal for one of several countries leaves the others open.
     const part = several && refused.every((p) => named(p.text).length && countries.some((c) => !named(p.text).includes(c)));
-    if (!part) return { status: "none", evidence: refused.slice(0, 3).map((p) => evidence("The vacancy says it does not sponsor.", p.text)) };
+    if (!part) {
+      const said = refused.slice(0, 3).map((p) => evidence("The vacancy says it does not sponsor.", p.text));
+      if (strict && strict.rule !== "right_to_work") said.push(evidence(strict.claim, strict.text));
+      return { status: "none", evidence: said };
+    }
   }
-
-  if (rights) {
-    const permitWillDo = rights.rule === "right_to_work" || /\bor\b[^.]{0,60}\b(permit|visa|right to work|work(ing)? rights|authori[sz]ed|eligible to work|pass)\b/i.test(rights.quote);
-    const claim = SPONSOR.test(rights.quote)
-      ? "The vacancy limits sponsorship to citizens of certain places."
-      : permitWillDo
-      ? "The vacancy asks for an existing right to work."
-      : rights.rule === "citizens_or_pr"
-        ? "The vacancy asks for citizens or permanent residents."
-        : "The vacancy asks for citizens.";
-    if (!found.length || !permitWillDo) return { status: "authorization_required", evidence: [evidence(claim, rights.quote)] };
-  }
+  if (strict && (!found.length || strict.rule !== "right_to_work")) return { status: "authorization_required", evidence: [evidence(strict.claim, strict.text)] };
   return {
     status: "unknown",
-    evidence: [...offered, ...refused, ...unsettled]
-      .slice(0, 3)
-      .map((p) => evidence(offered.length && refused.length ? "The vacancy says different things about sponsorship." : "The vacancy mentions sponsorship without saying whether this role has it.", p.text)),
+    evidence: [...[...offered, ...refused, ...unsettled].slice(0, 3).map((p) => evidence(offered.length && refused.length ? MIXED : MENTIONED, p.text)), ...(strict ? [evidence(ALSO_ASKS_RIGHTS, strict.text)] : []), ...shown].slice(0, 6),
   };
-}
-
-/** How strict a work-rights statement is, told from the claim this file wrote. */
-export type RightsRule = "citizens" | "citizens_or_pr" | "right_to_work";
-export function rightsRule(sponsorship: Sponsorship): RightsRule | null {
-  if (sponsorship.status !== "authorization_required") return null;
-  const claim = sponsorship.evidence[0]?.claim ?? "";
-  return /permanent residents/.test(claim) ? "citizens_or_pr" : /citizens/.test(claim) ? "citizens" : "right_to_work";
 }
 
 export type RegisterEntry = { name: string; town: string; rating: string };
@@ -183,6 +232,8 @@ export type Register = { url: string; date: string | null; entries: RegisterEntr
  */
 export function withRegister(sponsorship: Sponsorship, entry: RegisterEntry | null, register: Pick<Register, "url" | "date">, checkedOn: string, countries: string[]): Sponsorship {
   if (!entry || sponsorship.status !== "unknown" || !countries.includes("GB")) return sponsorship;
+  // A licence cannot help where the vacancy may turn on who the person is.
+  if (sponsorship.evidence.some((e) => e.claim === UNREAD && asksWhoYouAre(e.excerpt))) return sponsorship;
   return {
     status: "possible",
     evidence: [

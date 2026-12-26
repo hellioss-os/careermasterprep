@@ -32,8 +32,10 @@ export const smartrecruiters: Adapter = {
   name: "SmartRecruiters",
   async read({ board, only }, reader) {
     const items: unknown[] = [];
+    /** Pages were left out, or came back shorter than the source says they are. */
     let cut = false;
     for (const country of only ?? [null]) {
+      let got = 0;
       for (let page = 0; ; page++) {
         if (page === MAX_PAGES) {
           cut = true;
@@ -42,7 +44,11 @@ export const smartrecruiters: Adapter = {
         const query = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE), ...(country && { country: country.toLowerCase() }) });
         const { totalFound, content } = parseAnswer(answer, await reader.json(`${root(board)}?${query}`));
         items.push(...content);
-        if (!content.length || (page + 1) * PAGE >= totalFound) break;
+        got += content.length;
+        if (!content.length || (page + 1) * PAGE >= totalFound) {
+          cut ||= got < totalFound;
+          break;
+        }
       }
     }
     // It gives the same empty answer for a company that does not exist, so empty cannot mean "all closed".

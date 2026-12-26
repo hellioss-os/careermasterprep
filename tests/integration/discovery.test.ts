@@ -1,4 +1,4 @@
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/refresh/route";
 import { careerFacts, db, dismissedPostings, jobFits, jobs, postings, profiles, sourceChecks } from "@/db";
@@ -82,8 +82,85 @@ describeDb("discovery", () => {
 
     feeds.set(b.board, { jobs: [job(2), job(1, { title: "Senior Consultant" })] });
     await refresh([b]);
+    // Retitled out of scope: closed and kept, so that nobody loses a mark, and open again when it fits again.
     const back = await rowsOf(b);
-    expect(back.map((r) => [r.externalId, r.closedAt])).toEqual([["2", null]]);
+    expect(back.map((r) => [r.externalId, r.closedAt === null])).toEqual([["1", false], ["2", true]]);
+    feeds.set(b.board, { jobs: [job(2), job(1)] });
+    await refresh([b]);
+    expect((await rowsOf(b)).map((r) => [r.id, r.closedAt])).toEqual(before.map((r) => [r.id, null]));
+  });
+
+  it("keeps saved and dismissed marks through a change that takes a vacancy off the list", async () => {
+    const b = board("marks");
+    const title = `Graduate Consultant marks${run}`;
+    feeds.set(b.board, { jobs: [job(1, { title })] });
+    await refresh([b]);
+    const [posting] = await rowsOf(b);
+    const jobId = await savePosting(first.id, posting!.id);
+    await dismissPosting(second.id, posting!.id);
+    feeds.set(b.board, { jobs: [job(1, { title: "Senior Consultant" })] });
+    await refresh([b]);
+    feeds.set(b.board, { jobs: [job(1, { title })] });
+    await refresh([b]);
+    const find = async (who: CurrentUser) => (await listRecommendations(who, { ...all, q: `marks${run}` })).items;
+    expect((await find(first))[0]!.savedJobId).toBe(jobId);
+    expect(await find(second)).toEqual([]);
+  });
+
+  it("dates a separate text by the day it was read, and reads it again after a week", async () => {
+    const b = board("dated", { adapter: "smartrecruiters" });
+    const item = { id: "d1", name: `Graduate Consultant ${run}`, releasedDate: "2026-12-01T00:00:00Z", location: { fullLocation: "London, United Kingdom", country: "gb" } };
+    const text = (html: string) => ({ jobAd: { sections: { jobDescription: { title: "", text: html } } } });
+    const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const age = (days: number) => db().update(postings).set({ requirements: sql`jsonb_set(${postings.requirements}, '{readOn}', to_jsonb(${dayAgo(days)}::text))` }).where(eq(postings.board, b.board));
+    const reads = () => asked.filter((u) => u.includes("postings/d1")).length;
+    const row = async () => (await rowsOf(b))[0]!;
+    feeds.set("postings?", { totalFound: 1, content: [item] });
+
+    // A text without words is not a vacancy that says nothing.
+    feeds.set("postings/d1", text(""));
+    await refresh([b]);
+    expect(await rowsOf(b)).toEqual([]);
+
+    feeds.set("postings/d1", text("<p>We cannot sponsor visas.</p>"));
+    await refresh([b]);
+    expect((await row()).sponsorship.evidence[0]!.checkedOn).toBe(dayAgo(0));
+    await age(3);
+    asked.length = 0;
+    await refresh([b]);
+    expect(reads()).toBe(0);
+    expect((await row()).sponsorship.evidence[0]!.checkedOn).toBe(dayAgo(3));
+
+    // The page is gone or empty: what was read stays, with its own date.
+    await age(8);
+    for (const answer of [undefined, text("")]) {
+      if (answer) feeds.set("postings/d1", answer);
+      else feeds.delete("postings/d1");
+      await refresh([b]);
+      expect((await row()).sponsorship).toMatchObject({ status: "none", evidence: [{ checkedOn: dayAgo(8) }] });
+    }
+    feeds.set("postings/d1", text("<p>We offer visa sponsorship for this role.</p>"));
+    await refresh([b]);
+    expect((await row()).sponsorship).toMatchObject({ status: "explicit", evidence: [{ checkedOn: dayAgo(0) }] });
+
+    await db().update(postings).set({ description: "" }).where(eq(postings.board, b.board));
+    asked.length = 0;
+    await refresh([b]);
+    expect(reads()).toBe(1);
+  });
+
+  it("closes nothing when a page comes back short", async () => {
+    const b = board("short", { adapter: "smartrecruiters" });
+    const item = (id: string) => ({ id, name: `Graduate Consultant ${run}`, releasedDate: "2026-12-01T00:00:00Z", location: { fullLocation: "London, United Kingdom", country: "gb" } });
+    for (const id of ["s1", "s2"]) feeds.set(`postings/${id}`, { jobAd: { sections: { a: { title: "", text: "<p>Text.</p>" } } } });
+    feeds.set("postings?", { totalFound: 2, content: [item("s1"), item("s2")] });
+    await refresh([b]);
+    feeds.set("postings?", { totalFound: 2, content: [item("s1")] });
+    await refresh([b]);
+    expect((await rowsOf(b)).map((r) => r.closedAt)).toEqual([null, null]);
+    feeds.set("postings?", { totalFound: 1, content: [item("s1")] });
+    await refresh([b]);
+    expect((await rowsOf(b)).map((r) => r.closedAt === null)).toEqual([true, false]);
   });
 
   it("closes nothing when part of the answer could not be read", async () => {
@@ -177,7 +254,7 @@ describeDb("discovery", () => {
     await dismissPosting(first.id, other);
     expect((await listRecommendations(first, filters)).total).toBe(3);
     expect((await listRecommendations(second, filters)).total).toBe(4);
-    expect(await db().select().from(dismissedPostings).where(eq(dismissedPostings.userId, second.id))).toEqual([]);
+    expect(await db().select().from(dismissedPostings).where(and(eq(dismissedPostings.userId, second.id), inArray(dismissedPostings.postingId, [c, other])))).toEqual([]);
     await expect(savePosting(first.id, crypto.randomUUID())).rejects.toThrow(UserError);
     await expect(dismissPosting(first.id, crypto.randomUUID())).rejects.toThrow(UserError);
   });
@@ -210,11 +287,25 @@ describeDb("discovery", () => {
     const list = [board("ask1"), board("ask2")];
     for (const b of list) feeds.set(b.board, { jobs: [job(1)] });
     await refresh(list);
-    await expect(requestRefresh(first, { boards: list, reader })).rejects.toThrow(/again in \d+ minutes?/);
+    const lock = `test-${run}-lock`;
+    await expect(requestRefresh(first, { boards: list, reader, lock })).rejects.toThrow(/again in \d+ minutes?/);
     await db().update(sourceChecks).set({ checkedAt: new Date(Date.now() - 11 * 60_000) }).where(inArray(sourceChecks.board, list.map((b) => b.board)));
-    const both = await Promise.allSettled([requestRefresh(first, { boards: list, reader }), requestRefresh(second, { boards: list, reader })]);
+    const both = await Promise.allSettled([requestRefresh(first, { boards: list, reader, lock }), requestRefresh(second, { boards: list, reader, lock })]);
     expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(both.find((r) => r.status === "fulfilled")).toMatchObject({ value: { checked: 2, failed: 0 } });
+  });
+
+  it("does not call a board read when a request could not read it", async () => {
+    const b = board("unread");
+    const lock = `test-${run}-lock2`;
+    feeds.set(b.board, { jobs: [job(1)] });
+    await refresh([b]);
+    const old = new Date(Date.now() - 60 * 60_000);
+    await db().update(sourceChecks).set({ checkedAt: old }).where(eq(sourceChecks.board, b.board));
+    // No time to read anything.
+    expect(await requestRefresh(first, { boards: [b], reader, lock, until: Date.now() })).toEqual({ checked: 0, failed: 0 });
+    expect((await checkOf(b))!.checkedAt).toEqual(old);
+    await expect(requestRefresh(first, { boards: [b], reader, lock })).rejects.toThrow(UserError);
   });
 
   it("guards the scheduled address", async () => {

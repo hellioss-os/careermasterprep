@@ -30,7 +30,7 @@ export async function savePosting(userId: string, postingId: string): Promise<st
     if (earlier.status === "dismissed") await db().update(jobs).set({ status: "saved" }).where(mine(earlier.id));
     return earlier.id;
   }
-  if (posting.closedAt) throw new UserError("This vacancy has been taken down, so it was not saved.");
+  if (posting.closedAt) throw new UserError("This vacancy is no longer on the list, so it was not saved.");
 
   const person = { id: userId, profile };
   const { title, company, location, employmentType, postedOn, url, description } = posting;

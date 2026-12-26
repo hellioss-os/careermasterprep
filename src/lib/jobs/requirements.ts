@@ -266,9 +266,11 @@ function findYears(parts: Segment[]): Requirements["minYears"] {
       const word = m[1]!.toLowerCase();
       const years = /^\d/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word);
       // "5+ years in sales, ideally in software" asks for the years. Only the kind is a preference.
-      const wish = `${clause.replace(/,\s*$/, "").split(/[,;(]/).at(-1)} ${p.text.slice(m.index).split(/[,;(]/)[0]}`;
+      const wish = `${clause.replace(/,\s*$/, "").split(/[,;(]/).at(-1)} ${p.text.slice(m.index).split(/[,;(]/)[0]}`.replace(/\b(years?|yrs?)\s+plus\b/i, "$1");
+      // "Ideally, at least 3 years" and "we will appreciate your experience (3+ years)" are wishes, whatever else they say.
+      const hoped = (/^\s*(ideally|preferably)\b/i.test(p.text) || /\bappreciate/i.test(p.text)) && m.index < 90;
       const loose = PREFERRED.test(wish) || /^[^,;(]*[,;(]\s*(is |are |but |would be )?(a |an )?(strongly |highly )?(preferred|desirable|plus|advantage)\b/i.test(p.text.slice(m.index));
-      return years > 15 ? [] : [{ years, quote: quoteAt(p, m.index), preferred: isPreferred(p) && (p.section === "preferred" || loose) }];
+      return years > 15 ? [] : [{ years, quote: quoteAt(p, m.index), preferred: (hoped || loose || (p.section === "preferred" && !REQUIRED.test(p.text))) && !/\b(required|must|mandatory|essential|wajib|harus)\b/i.test(p.text) }];
     });
   });
   const required = found.filter((f) => !f.preferred);
@@ -292,8 +294,20 @@ const ONLY_THESE = new RegExp(
   ].join("|"),
   "i",
 );
+/**
+ * "PR" is public relations unless it stands in capitals beside citizens, residents or a nationality, and a corporate
+ * citizen is a company. The text keeps its length, so positions in it stay true.
+ */
+const withoutOtherMeanings = (text: string) =>
+  text
+    .replace(/\b(corporate|good|responsible) citizen(s|ship)?\b/gi, (m) => "_".repeat(m.length))
+    .replace(/\bPRs?\b/gi, (m, at: number) =>
+      m.startsWith("PR") && /\b(citizens?|residents?|nationals?|singapore(ans?)?|malaysians?|australians?|canadians?|hong kong|WNI)\b/i.test(text.slice(Math.max(0, at - 25), at + m.length + 25)) && !/^\s*(agenc|experience|professional|manager|team|media|and media|consult|campaign|firm|executive|specialist)/i.test(text.slice(at + m.length))
+        ? m
+        : "_".repeat(m.length),
+    );
 const RIGHT_TO_WORK =
-  /\b(right to work|(legally |already )?(authori[sz]ed|permitted|eligible|entitled) to work|work (authori[sz]ation|eligibility)|(valid|existing|current) (work|employment) (permit|pass|visa)|izin kerja)\b/i;
+  /\b(right to (live and )?work|work rights|(legally |already )?(authori[sz]ed|permitted|eligible|entitled) to work|work (authori[sz]ation|eligibility)|(valid|existing|current) (work|employment) (permit|pass|visa)|izin kerja|arbeitserlaubnis|arbeitsgenehmigung|werkvergunning|arbetstillstånd|permis de travail|autorisation de travail)\b/i;
 
 const APPLIES_TO_PEOPLE = /\b(you|your|must|need|required?|requires|prerequisite|should|applicants?|candidates?|individuals|valid|legal(ly)?|full|current|existing|already|eligible|only)\b/i;
 
@@ -301,14 +315,15 @@ function findWorkAuthorization(parts: Segment[]): Requirements["workAuthorizatio
   type Found = NonNullable<Requirements["workAuthorization"]>;
   const found = parts.flatMap((p): Found[] => {
     if (NEGATED.test(p.text)) return [];
-    const only = p.text.search(ONLY_THESE);
+    const plain = withoutOtherMeanings(p.text);
+    const only = plain.search(ONLY_THESE);
     if (only !== -1) {
-      const rule = /\bPRs?\b|permanent residen/i.test(p.text) ? "citizens_or_pr" : "citizens";
+      const rule = /\bPRs?\b|permanent residen/i.test(plain) ? "citizens_or_pr" : "citizens";
       return [{ rule, quote: quoteAt(p, only), preferred: isPreferred(p) }];
     }
     const right = p.text.search(RIGHT_TO_WORK);
     // "Funding is aligned with work authorization" is about paperwork. A demand names a person or a need, or is a short line.
-    if (right !== -1 && p.text.length > 60 && !APPLIES_TO_PEOPLE.test(p.text)) return [];
+    if (right !== -1 && p.text.length > 60 && /\b(work authori[sz]ation|right)/i.test(p.text) && !APPLIES_TO_PEOPLE.test(p.text)) return [];
     return right === -1 || SPONSOR.test(p.text) ? [] : [{ rule: "right_to_work", quote: quoteAt(p, right), preferred: isPreferred(p) }];
   });
   return found.find((f) => !f.preferred && f.rule !== "right_to_work") ?? firstOf(found);

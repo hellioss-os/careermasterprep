@@ -8,7 +8,15 @@ const PAUSE_MS = 400;
 const LONGEST_WAIT_MS = 30_000;
 
 /** Its message is shown to people, so it names what happened and nothing internal. */
-export class SourceProblem extends Error {}
+export class SourceProblem extends Error {
+  constructor(
+    message: string,
+    /** The address leads nowhere. That is an answer, unlike a source that is down. */
+    readonly gone = false,
+  ) {
+    super(message);
+  }
+}
 
 export type ReaderOptions = {
   fetch?: typeof fetch;
@@ -51,7 +59,7 @@ export function createReader(options: ReaderOptions = {}): Reader {
       const response = await (options.fetch ?? fetch)(url, { headers: { "user-agent": AGENT, accept }, redirect: "error", cache: "no-store", signal });
       if (response.ok) return { text: await body(response, maxBytes) };
       await response.body?.cancel();
-      if (response.status === 404) throw new SourceProblem("There is no board at this address any more.");
+      if (response.status === 404) throw new SourceProblem("There is no board at this address any more.", true);
       if (response.status === 429) {
         const asked = Number(response.headers.get("retry-after"));
         return { problem: "The source asked us to slow down.", waitMs: asked > 0 ? asked * 1000 : 5000 };

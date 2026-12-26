@@ -79,6 +79,11 @@ describe("SmartRecruiters", () => {
     expect(await adapters.smartrecruiters.describe!(board("smartrecruiters"), list[0]!, reader)).toBe("Job\n\nText");
     expect(s.asked[1]!.url).toContain("offset=100");
   });
+  it("concludes nothing from a list that is shorter than it says", async () => {
+    expect(await readBoard(board("smartrecruiters"), served([{ totalFound: 2, content: [job("a")] }]).reader())).toMatchObject({ covers: null });
+    expect(await readBoard(board("smartrecruiters"), served([{ totalFound: 150, content: [job("a")] }, { totalFound: 150, content: [job("b")] }]).reader())).toMatchObject({ covers: null });
+    expect(await readBoard(board("smartrecruiters"), served([{ totalFound: 1, content: [job("a")] }]).reader())).toMatchObject({ covers: "all" });
+  });
   it("asks for chosen countries only", async () => {
     const s = served([{ totalFound: 1, content: [job("a")] }, { totalFound: 0, content: [] }]);
     await readBoard(board("smartrecruiters", { only: ["GB", "ID"] }), s.reader());
