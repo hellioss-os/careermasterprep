@@ -8,10 +8,12 @@ import { AI_UNCONFIGURED, aiStatus } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/user";
 import { formatDate, formatDateTime, relativeDay, todayIn } from "@/lib/dates";
 import { fitBand } from "@/lib/domain/fit";
-import { STAGE_LABELS, STAGE_TONES } from "@/lib/domain/stages";
+import { STAGE_TONES } from "@/lib/domain/stages";
+import { stageLabel } from "@/lib/tracker/stages";
 import { currentGates, jobName } from "@/lib/jobs/list";
 import { hasInstructionText } from "@/lib/jobs/text";
 import { countConfirmedFacts, getJobDetail, getOwnedJob } from "@/server/jobs/queries";
+import { postingOf } from "@/server/preparation/queries";
 import { SponsorshipEvidence } from "../evidence";
 import { Eligibility, FitReport } from "./fit-report";
 import { DismissedNotice, FitButtons, ManageJob, StartApplication } from "./job-actions";
@@ -22,9 +24,10 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
   return { title: job ? jobName(job) : "Job" };
 }
 
-function headline(job: { title: string | null; company: string | null }, band: string | null, failed: string[]) {
+function headline(job: { title: string | null; company: string | null }, band: string | null, failed: string[], takenDown: boolean) {
   const named = job.title ?? job.company;
   const name = named ? jobName(job) : "This job";
+  if (takenDown) return `${name} is no longer listed`;
   if (failed.includes("deadline")) return `${name} is closed`;
   if (failed.length) return `${name} is not open to you as stated`;
   if (!band) return name;
@@ -36,6 +39,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const [detail, factCount] = await Promise.all([getJobDetail(user.id, (await params).id), countConfirmedFacts(user.id)]);
   if (!detail) notFound();
   const { job, fit, outOfDate, application } = detail;
+  const posting = await postingOf(job.postingId);
   const { timeZone } = user.profile;
   const today = todayIn(timeZone);
   const gates = fit ? currentGates(fit, job, today) : [];
@@ -57,7 +61,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   return (
     <>
       <PageHeader
-        title={headline(job, fit && fitBand(fit.score, fit.coverage), failed)}
+        title={headline(job, fit && fitBand(fit.score, fit.coverage), failed, Boolean(posting?.closedAt))}
         actions={
           <>
             {application ? (
@@ -73,6 +77,11 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           </>
         }
       />
+      {posting?.closedAt && (
+        <Notice tone="warning" title={`The employer took this down on ${formatDate(todayIn(timeZone, posting.closedAt))}`}>
+          It may no longer take applications. Check the original posting before you prepare anything.
+        </Notice>
+      )}
       {job.status === "dismissed" && <DismissedNotice id={job.id} />}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <Exhibit title="Details" className="lg:order-2" actions={job.isSample ? <SampleBadge /> : undefined}>
@@ -89,7 +98,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <>
                 <dt className="text-text-muted">Application</dt>
                 <dd>
-                  <Badge tone={STAGE_TONES[application.stage]}>{STAGE_LABELS[application.stage]}</Badge>
+                  <Badge tone={STAGE_TONES[application.stage]}>{stageLabel(application.stage)}</Badge>
                 </dd>
               </>
             )}

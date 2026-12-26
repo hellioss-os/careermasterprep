@@ -4,14 +4,14 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Badge, EngineBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Exhibit, PageHeader } from "@/components/ui/page";
+import { EmptyState, Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { factLabel } from "@/lib/cv/labels";
 import { dateRange } from "@/lib/cv/dates";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, todayIn } from "@/lib/dates";
 import { PREPARATION_LABELS } from "@/lib/domain/preparation";
 import { jobName } from "@/lib/jobs/list";
-import { compareWithFacts } from "@/lib/preparation/compare";
+import { compareWithFacts, groupLines, missingLines, topOfCv } from "@/lib/preparation/compare";
 import { listConfirmedFacts } from "@/server/facts/queries";
 import { listEvents, loadPreparations } from "@/server/preparation/queries";
 import { STATUS_TONES } from "../../tones";
@@ -26,12 +26,15 @@ export default async function ReviewPage({ params }: { params: Promise<{ batchId
   const [[row], facts, events] = await Promise.all([loadPreparations(user.id, { id }), listConfirmedFacts(user.id), listEvents(user.id, id)]);
   if (!row || row.batchId !== batchId) notFound();
   const { lines, unused } = row.cv?.content ? compareWithFacts(row.cv.content, facts) : { lines: [], unused: [] };
-  const changed = lines.filter((l) => l.changed).length;
+  const top = row.cv?.content ? topOfCv(row.cv.content, facts, row.cv.template) : null;
+  const missing = row.cv?.content ? missingLines(row.cv.content, facts, todayIn(user.profile.timeZone)) : [];
+  const all = [...(top?.summary ? [top.summary] : []), ...lines];
+  const changed = all.filter((l) => l.changed).length;
 
   return (
     <div className="flex flex-col gap-6 wrap-anywhere">
       <PageHeader
-        title={!row.cv ? `No CV has been made for ${jobName(row.job)}` : !lines.length ? "This CV has no lines to compare yet" : changed ? `${changed} of ${lines.length} CV lines are worded differently from your facts` : "Every CV line uses the words of your own facts"}
+        title={!row.cv ? `No CV has been made for ${jobName(row.job)}` : !all.length ? "This CV has no lines to compare yet" : changed ? `${changed} of ${all.length} CV lines are worded differently from your facts` : "Every CV line uses the words of your own facts"}
         lead={
           <div className="flex flex-wrap items-center gap-2">
             {jobName(row.job)}
@@ -51,6 +54,40 @@ export default async function ReviewPage({ params }: { params: Promise<{ batchId
           </>
         }
       />
+      {row.note && <Notice>{row.note}</Notice>}
+      {top && (
+        <Exhibit title="At the top of this CV">
+          <dl className="flex flex-col gap-4 text-sm">
+            <div className="flex flex-col gap-1">
+              <dt className="font-semibold">Contact line, as printed</dt>
+              <dd>
+                {top.contact.length === 0 ? (
+                  <span className="text-danger">None. An employer could not reach you with this CV.</span>
+                ) : (
+                  top.contact.map((r, i) => (
+                    <span key={i} className="whitespace-pre-wrap">
+                      {r.text}
+                      {r.link && !r.link.startsWith("mailto:") && !r.link.startsWith("tel:") && !r.link.includes(r.text) && ` (${r.link})`}
+                    </span>
+                  ))
+                )}
+              </dd>
+              <dd className="text-text-muted">Check that these are your own details.</dd>
+            </div>
+            <div className="flex flex-col gap-1">
+              <dt className="font-semibold">Summary</dt>
+              {top.summary ? (
+                <>
+                  <dd>{top.summary.text}</dd>
+                  <dd className="text-text-muted">{top.summary.facts.length ? `Rests on: ${top.summary.facts.map(factLabel).join("; ")}` : <span className="text-danger">No confirmed fact is linked to it.</span>}</dd>
+                </>
+              ) : (
+                <dd className="text-text-muted">This CV has no summary.</dd>
+              )}
+            </div>
+          </dl>
+        </Exhibit>
+      )}
       <Exhibit title="Your facts and this CV, side by side" source="your confirmed career facts" flush>
         {lines.length === 0 ? (
           <div className="px-4 lg:px-6">
@@ -63,14 +100,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ batchId
               <p>What this CV says</p>
             </div>
             <ul className="divide-y divide-border border-t border-border md:border-t-0">
-              {lines.map((l) => (
-                <li key={l.id} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-2 md:gap-6 lg:px-6">
+              {groupLines(lines).map((g) => (
+                <li key={g.lines[0]!.id} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-2 md:gap-6 lg:px-6">
                   <div>
                     <p className="text-xs font-semibold text-text-muted md:sr-only">What you confirmed</p>
-                    {l.facts.length === 0 ? (
-                      <p className="text-danger">No confirmed fact is linked to this line.</p>
+                    {g.facts.length === 0 ? (
+                      <p className="text-danger">No confirmed fact is linked here.</p>
                     ) : (
-                      l.facts.map((f) => (
+                      g.facts.map((f) => (
                         <div key={f.id} className="flex flex-col">
                           <p className="font-semibold">{factLabel(f)}</p>
                           {f.detail && <p className="whitespace-pre-wrap text-text-muted">{f.detail}</p>}
@@ -80,8 +117,13 @@ export default async function ReviewPage({ params }: { params: Promise<{ batchId
                   </div>
                   <div className="flex flex-col items-start gap-1">
                     <p className="text-xs font-semibold text-text-muted md:sr-only">What this CV says</p>
-                    <p>{l.text}</p>
-                    {l.changed && <Badge tone="warning">Reworded</Badge>}
+                    <ul className="flex flex-col gap-2">
+                      {g.lines.map((l) => (
+                        <li key={l.id}>
+                          {l.text} {l.changed && <Badge tone="warning">Reworded</Badge>}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </li>
               ))}
@@ -89,8 +131,20 @@ export default async function ReviewPage({ params }: { params: Promise<{ batchId
           </>
         )}
       </Exhibit>
+      {missing.length > 0 && (
+        <Exhibit title="Lines of these facts that are not on this CV" source="your confirmed career facts, compared with the CV as it is now" flush>
+          <ul className="divide-y divide-border border-t border-border text-sm">
+            {missing.map((m, i) => (
+              <li key={i} className="px-4 py-3 lg:px-6">
+                <span className="font-semibold">{factLabel(m.fact)}</span>
+                <span className="block text-text-muted">{m.text}</span>
+              </li>
+            ))}
+          </ul>
+        </Exhibit>
+      )}
       {unused.length > 0 && (
-        <Exhibit title="Left out of this CV" source="confirmed facts that no line uses">
+        <Exhibit title="Facts left out of this CV" source="confirmed facts that no line uses">
           <ul className="list-disc pl-5 text-sm">
             {unused.map((f) => (
               <li key={f.id}>

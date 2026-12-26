@@ -50,7 +50,7 @@ describe("batch", () => {
 });
 
 describe("approval", () => {
-  const ready: Reviewed = { status: "needs_review", stage: "preparing", hasCv: true, cvBlocks: 0, coverLetter: null, failedGates: 0, anyway: false };
+  const ready: Reviewed = { status: "needs_review", stage: "preparing", hasCv: true, cvBlocks: 0, coverLetter: null, failedGates: 0, closedAt: null, anywayAt: null };
   it("is open when nothing blocks", () => expect(canApprove(ready)).toBe(true));
   it.each<[Partial<Reviewed>, string]>([
     [{ hasCv: false }, "no CV"],
@@ -63,7 +63,12 @@ describe("approval", () => {
     expect(canApprove({ ...ready, ...over })).toBe(false);
     expect(approvalBlocks({ ...ready, ...over }).join(" ")).toContain(words);
   });
-  it("goes on past a failed check once the person said so", () => expect(canApprove({ ...ready, failedGates: 1, anyway: true })).toBe(true));
+  it("goes on past a failed check once the person said so", () => expect(canApprove({ ...ready, failedGates: 1, anywayAt: new Date() })).toBe(true));
+  it("asks again when the vacancy is taken down after that", () => {
+    const [before, after] = [new Date("2027-01-01"), new Date("2027-01-03")];
+    expect(approvalBlocks({ ...ready, closedAt: after, anywayAt: before }).join(" ")).toContain("took this vacancy down");
+    expect(canApprove({ ...ready, closedAt: before, anywayAt: after, failedGates: 1 })).toBe(true);
+  });
   it("only from review", () => expect(canApprove({ ...ready, status: "failed" })).toBe(false));
 });
 

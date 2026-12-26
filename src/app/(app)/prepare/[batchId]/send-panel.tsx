@@ -3,14 +3,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAction } from "@/components/use-action";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/page";
 import { markSent } from "@/server/preparation/actions";
 import { SubmittedDialog } from "../../applications/[id]/submitted-dialog";
 import { DownloadButton } from "./download-button";
 import { Reopen } from "./row-actions";
 
-type Props = { id: string; name: string; cvId: string; letterHref: string | null; url: string | null; jobId: string; system: string | null; today: string };
+type Props = { id: string; name: string; cvId: string; letterHref: string | null; url: string | null; jobId: string; system: string | null; today: string; /** Said above the link when the employer has stopped listing it. */ takenDown: string | null; lastListed: string | null };
 
-export function SendPanel({ id, name, cvId, letterHref, url, jobId, system, today }: Props) {
+export function SendPanel({ id, name, cvId, letterHref, url, jobId, system, today, takenDown, lastListed }: Props) {
   const [asking, setAsking] = useState(false);
   const sent = useAction(markSent, () => setAsking(false));
   const checks = [
@@ -25,6 +26,12 @@ export function SendPanel({ id, name, cvId, letterHref, url, jobId, system, toda
       <p>
         <strong>Not sent yet.</strong> You send it on the employer’s own page{system && `, which runs on ${system}`}.
       </p>
+      {takenDown && (
+        <Notice tone="danger" title={takenDown}>
+          It may no longer take applications. Look at the page before you spend time on it.
+        </Notice>
+      )}
+      {lastListed && <p className="text-text-muted">It was still listed when we last checked, on {lastListed}.</p>}
       <div className="flex flex-wrap items-center gap-2">
         {url ? (
           <Button size="sm" asChild>

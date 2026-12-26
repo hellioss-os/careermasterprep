@@ -6,14 +6,22 @@ import { todayIn } from "@/lib/dates";
 import type { FitGate } from "@/lib/domain/fit";
 import type { PreparationStatus } from "@/lib/domain/preparation";
 import { currentGates, rowFit } from "@/lib/jobs/list";
-import type { Reviewed } from "@/lib/preparation/review";
+import { against, type Reviewed } from "@/lib/preparation/review";
 import { ANYWAY, countStatuses, MAX_ATTEMPTS, OPEN_STATUSES } from "@/lib/preparation/status";
 import { toFactInput, toTruthJob } from "@/server/cv/queries";
 import { listConfirmedFacts } from "@/server/facts/queries";
 
-const chosenAnyway = () => sql<boolean>`exists (
-  select 1 from ${preparationEvents} e where e.preparation_id = ${preparations.id} and e.actor = 'person' and e.from_status = 'needs_review' and e.to_status = 'queued' and e.note = ${ANYWAY}
-)`;
+const chosenAnywayAt = () => sql<Date | null>`(
+  select max(e.created_at) from ${preparationEvents} e where e.preparation_id = ${preparations.id} and e.actor = 'person' and e.from_status = 'needs_review' and e.to_status = 'queued' and e.note = ${ANYWAY}
+)`.mapWith(preparationEvents.createdAt);
+
+export type PostingState = { closedAt: Date | null; lastSeenAt: Date };
+/** Whether the public vacancy a job was saved from is still listed. Null for a job that did not come from one. */
+export async function postingOf(postingId: string | null): Promise<PostingState | null> {
+  if (!postingId) return null;
+  const [row] = await db().select({ closedAt: postings.closedAt, lastSeenAt: postings.lastSeenAt }).from(postings).where(eq(postings.id, postingId));
+  return row ?? null;
+}
 
 /** Rows of one batch, or one row, with everything needed to judge whether it can be approved. The page and the approval read the same. */
 export async function loadPreparations(userId: string, which: { batchId: string } | { id: string }) {
@@ -26,7 +34,7 @@ export async function loadPreparations(userId: string, which: { batchId: string 
       coverLetter: preparations.coverLetter,
       coverLetterEngine: preparations.coverLetterEngine,
       withCoverLetter: preparationBatches.withCoverLetter,
-      anyway: chosenAnyway(),
+      anywayAt: chosenAnywayAt(),
       job: {
         id: jobs.id,
         title: jobs.title,
@@ -40,6 +48,8 @@ export async function loadPreparations(userId: string, which: { batchId: string 
         isSample: jobs.isSample,
       },
       adapter: postings.adapter,
+      closedAt: postings.closedAt,
+      lastSeenAt: postings.lastSeenAt,
       application: { id: applications.id, stage: applications.stage, submittedOn: applications.submittedOn },
       cv: { id: cvVersions.id, name: cvVersions.name, content: cvVersions.content, template: cvVersions.template },
       timeZone: profiles.timeZone,
@@ -64,7 +74,7 @@ export async function loadPreparations(userId: string, which: { batchId: string 
     listConfirmedFacts(userId),
   ]);
   const facts = confirmed.map(toFactInput);
-  return rows.map(({ timeZone, ...row }) => {
+  return rows.map(({ timeZone, closedAt, lastSeenAt, ...row }) => {
     const today = todayIn(timeZone);
     const fit = fits.find((f) => f.jobId === row.job.id);
     const gates: FitGate[] = fit ? currentGates(fit, row.job, today) : [];
@@ -78,8 +88,10 @@ export async function loadPreparations(userId: string, which: { batchId: string 
       cvBlocks: cvBlocks.length,
       coverLetter: row.coverLetter,
       failedGates: failedGates.length,
-      anyway: row.anyway,
+      closedAt,
+      anywayAt: row.anywayAt,
     };
+    const posting: PostingState | null = lastSeenAt && { closedAt, lastSeenAt };
     return {
       ...row,
       fit: fit ? rowFit(fit, row.job.deadline, today, false) : null,
@@ -88,6 +100,8 @@ export async function loadPreparations(userId: string, which: { batchId: string 
       cvBlocks,
       cvWarnings: issues.length - cvBlocks.length,
       reviewed,
+      ruledOut: against(reviewed) !== null,
+      posting,
     };
   });
 }
@@ -127,13 +141,17 @@ export const listEvents = (userId: string, preparationId: string) =>
     .where(and(eq(preparationEvents.preparationId, preparationId), eq(preparationEvents.userId, userId)))
     .orderBy(asc(preparationEvents.createdAt));
 
+export const NOTHING_MADE = "Nothing was made yet";
+
 /** The history of one row, reduced to what the next attempt needs to know. */
 export async function attemptsOf(userId: string, preparationId: string) {
   const events = await listEvents(userId, preparationId);
   const lastQueued = events.findLastIndex((e) => e.toStatus === "queued");
   return {
     tooMany: events.slice(lastQueued + 1).filter((e) => e.toStatus === "preparing").length > MAX_ATTEMPTS,
-    anyway: events.some((e) => e.actor === "person" && e.fromStatus === "needs_review" && e.toStatus === "queued" && e.note === ANYWAY),
+    anywayAt: events.findLast((e) => e.actor === "person" && e.fromStatus === "needs_review" && e.toStatus === "queued" && e.note === ANYWAY)?.createdAt ?? null,
+    /** What was said about the CV the last time this was ready, for an attempt that uses the same CV again. */
+    lastNote: events.findLast((e) => e.actor === "app" && e.toStatus === "needs_review" && !e.note.startsWith(NOTHING_MADE))?.note ?? "",
     firstStart: events.find((e) => e.toStatus === "preparing")?.createdAt ?? null,
   };
 }

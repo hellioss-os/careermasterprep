@@ -43,7 +43,7 @@ describeDb("preparing many applications: problems, letters and limits", () => {
     await runAll(batchId);
     expect(await cvs()).toHaveLength(1);
     await core.approve(owner, row!.id);
-    expect(await rowsOf(batchId)).toMatchObject([{ status: "awaiting_user_submission", anyway: true }]);
+    expect(await rowsOf(batchId)).toMatchObject([{ status: "awaiting_user_submission", anywayAt: expect.any(Date) }]);
   });
 
   it("writes a letter from confirmed facts with a gap, and does not approve until the person fills it", async () => {
