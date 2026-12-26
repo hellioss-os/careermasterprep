@@ -30,7 +30,7 @@ test("set preferences, add and edit a career fact, add and remove sample data", 
   await page.getByRole("button", { name: "Add sample data" }).click();
   await expect(page.getByRole("button", { name: "Remove sample data" })).toBeVisible();
   await page.goto("/applications");
-  await expect(page.getByText("Sample", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Sample", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.goto("/settings");
   await page.getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByRole("button", { name: "Add sample data" })).toBeVisible();

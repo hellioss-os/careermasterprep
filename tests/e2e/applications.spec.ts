@@ -35,7 +35,7 @@ test("track an application from adding it to an approved assessment, and keep th
   await expect(history).toContainText("Preparing");
 
   await page.goto("/applications?q=lintas");
-  await expect(page.getByRole("link", { name: "Business Analyst" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Business Analyst" }).filter({ visible: true }).first()).toBeVisible();
 
   const stranger = await browser.newContext({ storageState: STRANGER });
   const other = await stranger.newPage();
