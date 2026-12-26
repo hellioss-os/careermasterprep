@@ -1,0 +1,22 @@
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+.env*
+!.env.example
+.DS_Store
+# Never commit real CVs, emails or other personal data
+/private/
+/uploads/
+*.docx
+*.pdf
+# Screenshots of other people's products are reference only
+replica/references/**/*.png
+replica/references/**/measure.json
+replica/checks/
+.claude/worktrees/
