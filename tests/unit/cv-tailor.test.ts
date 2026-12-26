@@ -76,6 +76,18 @@ describe("tailoring by rules", () => {
   });
 });
 
+describe("nothing goes missing without a word", () => {
+  it("keeps the lines this job asks for when a fact has too many, and lists the others", () => {
+    const detail = [...Array.from({ length: 15 }, (_, i) => `Helped the office with task ${String.fromCharCode(65 + i)}`), "Built price reports in Excel"].join("\n");
+    const many = [{ ...facts[0]!, id: "00000000-0000-4000-8000-000000000001", detail }];
+    const { content, leftOut } = tailor({ person: { fullName: "Rani", contactLine: "r@example.com" }, facts: many, job, template: "standard", today: "2026-12-26" });
+    const lines = content.sections.flatMap((s) => s.entries.flatMap((e) => e.bullets.map((b) => b.text.replaceAll("**", ""))));
+    expect(lines).toHaveLength(12);
+    expect(lines).toContain("Built price reports in Excel");
+    expect(leftOut.filter((l) => l.kind === "line")).toHaveLength(4);
+  });
+});
+
 describe("what to leave out", () => {
   it("offers nothing when the CV fits, and only as much as needed when it does not", () => {
     const { content } = make("standard");

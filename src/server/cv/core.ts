@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { careerFacts, cvRevisions, cvVersions, db, documents, jobs } from "@/db";
 import { runAI } from "@/lib/ai";
-import { blankContent, cleanContent, contentFactIds, contentFromFacts, copyContent, filterFactLinks } from "@/lib/cv/content";
+import { blankContent, cleanContent, contentFactIds, contentFromFacts, copyContent, filterFactLinks, LIMITS, linesOf } from "@/lib/cv/content";
 import { DocxEditError, editParagraphs, type ParagraphEdit } from "@/lib/cv/docx-edit";
 import { factKey, factsFromText } from "@/lib/cv/facts-from-text";
 import { startingHeader } from "@/lib/cv/header";
@@ -15,6 +15,7 @@ import { todayIn } from "@/lib/dates";
 import type { CvContent } from "@/lib/domain/cv";
 import type { CvTemplate } from "@/lib/domain/preparation";
 import { UserError } from "@/lib/errors";
+import { plural } from "@/lib/utils";
 import { getOwnedDocument, readDocument, storeDocument } from "@/server/documents/core";
 import { TYPES } from "@/server/documents/inspect";
 import { listConfirmedFacts } from "@/server/facts/queries";
@@ -73,8 +74,11 @@ export async function createVersion(user: CvUser, input: CreateVersionInput): Pr
     if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page, or start from a blank CV.");
     reason = "Made from your confirmed facts";
     const today = todayIn(user.timeZone);
-    const { contactLine, summary } = startingHeader({ email: user.email, previous: null, uploaded: await uploadedText(user.id), facts, today });
+    const { contactLine, summary, leftOut } = startingHeader({ person: user, previous: null, uploaded: await uploadedText(user.id), facts, today });
     values = { ...base, content: { ...contentFromFacts({ ...person, contactLine }, facts, today), summary } };
+    const cut = facts.reduce((n, f) => n + Math.max(0, linesOf(f.detail).length - LIMITS.bullets), 0);
+    if (cut) reason += `. ${plural(cut, "line")} left out, because an entry holds at most ${LIMITS.bullets}`;
+    if (leftOut.length) reason += `. ${plural(leftOut.length, "sentence")} of your uploaded summary left out, because your confirmed facts do not say the same`;
   } else {
     values = { ...base, content: blankContent(person.fullName, person.contactLine) };
   }

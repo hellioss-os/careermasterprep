@@ -63,17 +63,17 @@ export function filterFactLinks(c: CvContent, keep: (id: string) => boolean): Cv
   };
 }
 
-function toBullets(detail: string): string[] {
+/** Every line of a fact. An entry holds fewer, so whoever cuts has to say so. */
+export function linesOf(detail: string): string[] {
   const lines = detail.split(/\n+/).map((l) => cleanLine(l.replace(/^\s*(?:[•●▪◦‣*–—-]|o(?=\s))\s+/u, "")));
   return lines
     .filter(Boolean)
     .flatMap((l) => (l.length <= LIMITS.bulletText ? [l] : l.split(/(?<=[.;])\s+/)))
-    .flatMap((l) => (l.length <= LIMITS.bulletText ? [l] : (l.match(/.{1,480}(?:\s|$)/g) ?? [l.slice(0, 500)]).map((x) => x.trim())))
-    .slice(0, LIMITS.bullets);
+    .flatMap((l) => (l.length <= LIMITS.bulletText ? [l] : (l.match(/.{1,480}(?:\s|$)/g) ?? [l.slice(0, 500)]).map((x) => x.trim())));
 }
 
 /** One CV entry made only of what the fact says. */
-export function entryFromFact(fact: FactInput, today: string): CvEntry {
+export function entryFromFact(fact: FactInput, today: string, most: number = LIMITS.bullets): CvEntry {
   const study = isUnfinishedStudy(fact, today);
   return {
     id: newId(),
@@ -81,7 +81,7 @@ export function entryFromFact(fact: FactInput, today: string): CvEntry {
     organization: cleanLine(fact.organization).slice(0, 200),
     dates: cleanLine(study ? suggestStudyDates(fact) : dateRange(fact.startDate, fact.endDate)).slice(0, 80),
     factIds: [fact.id],
-    bullets: toBullets(fact.detail).map((text) => ({ id: newId(), text, factIds: [fact.id] })),
+    bullets: linesOf(fact.detail).slice(0, most).map((text) => ({ id: newId(), text, factIds: [fact.id] })),
   };
 }
 
@@ -108,7 +108,7 @@ const ORDER = [
 ] as const;
 
 /** A first draft from confirmed facts: nothing added, most recent first. */
-export function contentFromFacts(person: { fullName: string; contactLine: string }, facts: FactInput[], today: string): CvContent {
+export function contentFromFacts(person: { fullName: string; contactLine: string }, facts: FactInput[], today: string, mostLines: number = LIMITS.bullets): CvContent {
   const sections = ORDER.map(([kind, title]) => ({
     id: newId(),
     title,
@@ -116,7 +116,7 @@ export function contentFromFacts(person: { fullName: string; contactLine: string
       .filter((f) => f.kind === kind)
       .sort((a, b) => recency(b.startDate, b.endDate) - recency(a.startDate, a.endDate))
       .slice(0, LIMITS.entries)
-      .map((f) => entryFromFact(f, today)),
+      .map((f) => entryFromFact(f, today, mostLines)),
   })).filter((s) => s.entries.length > 0) as CvContent["sections"];
   const skills = skillBullets(facts.filter((f) => f.kind === "skill"));
   if (skills.length) sections.push({ id: newId(), title: "Skills", entries: [{ id: newId(), heading: "", organization: "", dates: "", factIds: [], bullets: skills }] });

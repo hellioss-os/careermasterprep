@@ -99,7 +99,8 @@ export type Tailored = { content: CvContent; leftOut: LeftOut[] };
  */
 export function tailor({ person, facts, job, template, today, previous }: TailorInput): Tailored {
   const scorer = scorerFor(job);
-  const base = contentFromFacts(person, facts, today);
+  const base = contentFromFacts(person, facts, today, Infinity);
+  const tooMany: LeftOut[] = [];
   const kindOf = new Map(facts.map((f) => [f.id, f.kind]));
   const known = new Map((previous?.sections ?? []).flatMap((s) => s.entries.flatMap((e) => e.factIds.map((id) => [id, { place: e.place, url: e.url }] as const))));
 
@@ -109,11 +110,13 @@ export function tailor({ person, facts, job, template, today, previous }: Tailor
     .map((e) => {
       const kept = known.get(e.factIds[0]!);
       const ranked = e.bullets.map((b, i) => ({ b, i, n: scorer.score(b.text) })).sort((a, b) => b.n - a.n || a.i - b.i);
+      // An entry holds twelve lines. The ones this job asks for least go, and are listed.
+      tooMany.push(...ranked.slice(LIMITS.bullets).map(({ b }): LeftOut => ({ id: b.id, kind: "line", text: b.text })));
       return {
         ...e,
         ...(kept?.place ? { place: kept.place } : {}),
         ...(kept?.url ? { url: kept.url } : {}),
-        bullets: ranked.map(({ b }) => ({ ...b, text: emphasise(b.text, scorer) })),
+        bullets: ranked.slice(0, LIMITS.bullets).map(({ b }) => ({ ...b, text: emphasise(b.text, scorer) })),
       };
     });
   const of = (kind: Kind) => entries.filter((e) => kindOf.get(e.factIds[0]!) === kind);
@@ -147,5 +150,5 @@ export function tailor({ person, facts, job, template, today, previous }: Tailor
   const content = without(draft, cuts.map((c) => c.id));
   const used = new Set(draft.sections.flatMap((s) => s.entries.flatMap((e) => [...e.factIds, ...e.bullets.flatMap((b) => b.factIds)])));
   const unused = facts.filter((f) => !used.has(f.id)).map((f): LeftOut => ({ id: f.id, kind: "entry", text: [f.title, f.organization].filter(Boolean).join(", ") }));
-  return { content: { ...content, sections: content.sections.filter((s) => s.entries.length > 0) }, leftOut: [...cuts, ...unused] };
+  return { content: { ...content, sections: content.sections.filter((s) => s.entries.length > 0) }, leftOut: [...cuts, ...tooMany, ...unused] };
 }

@@ -72,7 +72,7 @@ export async function createTailoredCv(user: CvUser, input: { jobId: string; nam
   if (!job) throw new UserError("That job no longer exists.");
   if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page first.");
   const today = todayIn(user.timeZone);
-  const header = startingHeader({ email: user.email, previous: latest, uploaded, facts, job, today });
+  const header = startingHeader({ person: user, previous: latest, uploaded, facts, job, today });
   const previous = { ...(latest ?? blankContent(user.fullName, "")), contactLine: header.contactLine, summary: header.summary };
   const { content: chosen, leftOut } = tailor({ person: { fullName: user.fullName, contactLine: user.email }, facts, job, template: input.template, today, previous });
 
