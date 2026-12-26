@@ -1,6 +1,6 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { applicationEvents, applications, cvVersions, db, jobs, preparationBatches, preparationEvents, preparations } from "@/db";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { applicationEvents, applications, cvVersions, db, jobs, postings, preparationBatches, preparationEvents, preparations } from "@/db";
 import { STAGE_LABELS } from "@/lib/domain/stages";
 import type { PreparationStatus } from "@/lib/domain/preparation";
 import { UserError } from "@/lib/errors";
@@ -29,6 +29,15 @@ export async function createBatch(user: { id: string }, { postingIds, jobIds, te
         .where(and(eq(jobs.userId, user.id), inArray(jobs.id, jobIds)))
     : [];
   if (mine.length < jobIds.length) throw new UserError("One of those jobs no longer exists. Reload the page and choose again.");
+  // Before anything is saved, so that one closed vacancy does not leave half of the choice behind.
+  const closed = postingIds.length
+    ? await db()
+        .select({ title: postings.title, company: postings.company })
+        .from(postings)
+        .leftJoin(jobs, and(eq(jobs.postingId, postings.id), eq(jobs.userId, user.id)))
+        .where(and(inArray(postings.id, postingIds), isNotNull(postings.closedAt), isNull(jobs.id)))
+    : [];
+  if (closed.length) throw new UserError(`The employer has taken this down since you opened the list: ${closed.map(jobName).join("; ")}. Remove it from your selection and try again.`);
   // One after another: the same role on two boards is one job, and the second has to find the first.
   const saved: string[] = [];
   for (const id of postingIds) saved.push(await posting.savePosting(user.id, id));
