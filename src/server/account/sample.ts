@@ -26,7 +26,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
   });
   const northgate = job("northgate", {
     title: "Business Analyst Intern",
-    company: "Northgate Advisory (sample)",
+    company: "Northgate Advisory",
     location: "Jakarta, Indonesia",
     status: "applied",
     deadline: addDays(today, 2),
@@ -35,7 +35,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
   });
   const meridian = job("meridian", {
     title: "Associate Consultant, Graduate Programme",
-    company: "Meridian Strategy (sample)",
+    company: "Meridian Strategy",
     location: "Singapore",
     status: "applied",
     description:
@@ -43,7 +43,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
   });
   const saved = job("kelana", {
     title: "Strategy Analyst",
-    company: "Kelana Foods (sample)",
+    company: "Kelana Foods",
     location: "Tangerang, Indonesia",
     deadline: addDays(today, 9),
     description:
@@ -100,7 +100,7 @@ export async function loadSampleData(user: { id: string; timeZone: string }) {
         userId: user.id,
         applicationId: second.id,
         channel: "email",
-        sender: "Meridian Recruiting (sample)",
+        sender: "Meridian Recruiting",
         subject: "Next step in your application",
         body: "This is a made-up message.\n\nThank you for your application. Please complete your assessment by the end of next week. It includes numerical reasoning.",
         receivedOn: today,
