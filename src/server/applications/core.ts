@@ -6,7 +6,7 @@ import { STAGE_LABELS, type Stage } from "@/lib/domain/stages";
 import { todayIn } from "@/lib/dates";
 
 type NewApplication = Pick<typeof applications.$inferInsert, "company" | "roleTitle"> &
-  Partial<Pick<typeof applications.$inferInsert, "location" | "stage" | "deadline" | "nextAction" | "nextActionDue" | "notes" | "jobId" | "isSample">>;
+  Partial<Pick<typeof applications.$inferInsert, "location" | "stage" | "deadline" | "nextAction" | "nextActionDue" | "notes" | "jobId" | "submittedOn" | "isSample">>;
 
 /** Creates an application and the first entry of its history together. */
 export async function createApplication(userId: string, input: NewApplication): Promise<string> {
@@ -56,7 +56,10 @@ export async function changeStage(
     throw new UserError(`This application is already at ${STAGE_LABELS[current.stage]}. Reload the page to see the latest.`);
   }
   if (input.from === input.to) throw new UserError("Choose a different stage.");
-  const submittedOn = input.to === "submitted" && !current.submittedOn ? todayIn(user.timeZone) : current.submittedOn;
+  let submittedOn = current.submittedOn;
+  if (input.to === "submitted") submittedOn ??= todayIn(user.timeZone);
+  // Back at preparing means it was never sent, so a submitted date would be false.
+  if (input.to === "preparing") submittedOn = null;
   // One statement, so two clicks at once cannot move it twice or write history for a move that did not happen.
   const moved = await db().execute(sql`
     with moved as (

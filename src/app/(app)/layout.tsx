@@ -22,12 +22,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <SignOutButton className="w-full justify-start px-3 text-nav-text hover:bg-nav-active hover:text-white" />
         </div>
       </aside>
-      <div className="on-nav flex h-14 items-center justify-between bg-nav px-4 text-white lg:hidden">
+      <header className="on-nav flex h-14 items-center justify-between bg-nav px-4 text-white lg:hidden">
         <Link href="/dashboard" aria-label="MasterPrep home">
           <Logo />
         </Link>
         <AccountMenu email={user.email} />
-      </div>
+      </header>
       <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-24 outline-none lg:px-10 lg:py-10">
         {children}
       </main>

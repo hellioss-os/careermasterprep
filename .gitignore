@@ -20,3 +20,4 @@ replica/references/**/*.png
 replica/references/**/measure.json
 replica/checks/
 .claude/worktrees/
+AGENTS.md

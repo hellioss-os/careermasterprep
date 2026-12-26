@@ -17,9 +17,7 @@ function checkSubmittedOn(user: Actor, day: string | null) {
 
 export async function addApplication(user: Actor, { submittedOn, ...input }: z.output<typeof newApplicationSchema>) {
   checkSubmittedOn(user, submittedOn);
-  const id = await createApplication(user.id, input);
-  if (submittedOn && input.stage !== "preparing") await db().update(applications).set({ submittedOn }).where(owned(user.id, id));
-  return id;
+  return createApplication(user.id, { ...input, submittedOn: input.stage === "preparing" ? null : submittedOn });
 }
 
 export async function editApplication(user: Actor, { id, ...input }: z.output<typeof editApplicationSchema>) {
@@ -60,13 +58,6 @@ export async function moveStage(user: Actor, { id, from, to, submittedByMe }: z.
 
 export async function correctStage(user: Actor, { id, from, to, note }: z.output<typeof correctStageSchema>) {
   await changeStage(user, { applicationId: id, from, to, note, correction: true });
-  // Back at preparing means it was never sent, so a submitted date would be false.
-  if (to === "preparing") {
-    await db()
-      .update(applications)
-      .set({ submittedOn: null })
-      .where(and(owned(user.id, id), eq(applications.stage, "preparing")));
-  }
 }
 
 export async function linkCv(user: Actor, { id, cvVersionId }: z.output<typeof linkCvSchema>) {

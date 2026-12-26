@@ -56,7 +56,6 @@ export function BottomNav() {
           <li key={href}>
             <Link
               href={href}
-              aria-label={label}
               aria-current={isActive(href) ? "page" : undefined}
               className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-xs", isActive(href) ? "font-semibold text-accent-strong" : "text-text-muted")}
             >
