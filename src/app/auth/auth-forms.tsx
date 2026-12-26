@@ -5,38 +5,24 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page";
 import { authClient } from "@/lib/auth/client";
-
-const MESSAGES: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: "That email and password do not match an account.",
-  USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists. Sign in instead.",
-  PASSWORD_TOO_SHORT: "Use a password of at least 8 characters.",
-  INVALID_OTP: "That code is wrong. Check the newest email.",
-  OTP_EXPIRED: "That code has expired. Ask for a new one.",
-  TOO_MANY_ATTEMPTS: "Too many wrong codes. Ask for a new one.",
-};
-
-type AuthResult = { error?: { code?: string; status?: number } | null };
+import { authErrorMessage } from "@/lib/auth/errors";
 
 function useSubmit() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function submit(call: () => Promise<AuthResult>, onSuccess: () => void) {
+  async function submit(call: () => Promise<{ error?: unknown }>, onSuccess: () => void) {
     setPending(true);
     setError(null);
-    let failure: string | null = null;
     try {
       const { error } = await call();
-      if (error?.status === 429) failure = "Too many attempts. Wait a minute, then try again.";
-      else if (error) failure = MESSAGES[error.code ?? ""] ?? "That did not work. Check the details and try again.";
-    } catch {
-      failure = "Could not reach the server. Check your connection and try again.";
+      if (error) throw error;
+      onSuccess();
+    } catch (failure) {
+      setError(authErrorMessage(failure));
+      setPending(false);
     }
-    setPending(false);
-    if (failure) setError(failure);
-    else onSuccess();
   }
-  return { pending, error, submit };
+  return { pending, setPending, error, submit };
 }
 
 const value = (form: HTMLFormElement, name: string) => String(new FormData(form).get(name) ?? "");
@@ -116,7 +102,7 @@ export function SignUpForm() {
 }
 
 export function ResetPasswordForm() {
-  const { pending, error, submit } = useSubmit();
+  const { pending, setPending, error, submit } = useSubmit();
   const [email, setEmail] = useState<string | null>(null);
   if (email === null) {
     return (
@@ -128,7 +114,10 @@ export function ResetPasswordForm() {
           const address = value(e.currentTarget, "email");
           void submit(
             () => authClient.emailOtp.requestPasswordReset({ email: address }),
-            () => setEmail(address),
+            () => {
+              setPending(false);
+              setEmail(address);
+            },
           );
         }}
       >
