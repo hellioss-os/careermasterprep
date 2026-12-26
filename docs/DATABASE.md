@@ -24,6 +24,7 @@ deletes everything. There is no foreign key into `neon_auth`, which the managed 
 ## Rules
 - Day-only values are `date`. Moments are `timestamptz`.
 - A change and its history entry are written in one statement or one `batch`.
+- `submitted_on` is only what the person entered. The app never fills in today's date.
 - Access control is in the data layer, not row level security: the app connects as one role. Each area has a test with a second user who must get nothing.
 
 ## Migrations

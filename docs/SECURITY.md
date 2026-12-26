@@ -18,15 +18,19 @@ Career history, contact details, right-to-work status, recruiter messages, CV fi
 | Secrets leaking | server-only modules, environment variables, secret scan before each commit, bundle scan | release check |
 | Cost abuse of AI | daily limit per person, short timeouts, no retry on quota | unit tests |
 
+**Forms.** Every form posts. Without that, a click before the page script loads would put a password in the address. A lint rule and a browser test guard it.
+
 ## Data handling
 - **Kept**: what the person enters, uploaded files, extracted text, practice transcripts. No audio.
 - **Sent out**: nothing today. With a Gemini key, pressing an AI button sends the text that feature needs. The Connections page says so.
 - **Logs**: error names and places, never content.
-- **Export and deletion**: Settings. Deletion removes files, then records, then the sign-in account, at once. Neon history can hold deleted rows for up to 6 hours.
+- **Export and deletion**: Settings. Deletion removes every stored file, then records and the sign-in account together. Neon history can hold deleted rows for up to 6 hours.
 
 ## Known limits
 - **Email addresses are not verified at sign-up.** Someone could register an address they do not own. It gives no access to anyone's data. Turning verification on is one setting, best done together with a proper mail sender.
 - Password reset codes come from Neon's shared sender, which is rate limited.
 - `script-src` allows inline scripts because Next.js needs them without a nonce proxy.
 - The app role owns its tables. A separate role with fewer rights is a later step.
+- The development branch was copied from production, so both use the same database password. Give one of them a new password in Neon before other people get access to development.
+- After an account is deleted, another signed-in device can stay signed in for up to 5 minutes. It sees nothing and cannot recreate the account.
 - Service rate limits for sign-in are the auth service's own.
