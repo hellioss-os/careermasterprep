@@ -14,6 +14,7 @@ import { Transcript } from "./transcript";
 export function Results({ view, results }: { view: SessionView; results: SessionResults }) {
   const { feedback, notReached, modelAnswer } = results;
   const answers = view.turns.filter((t) => t.role === "candidate").length;
+  const stoppedEarly = view.step < view.steps.length - 1;
   const best = feedback && highlights(feedback.scores);
   const title = best ? `Work on ${best.priority.criterion.toLowerCase()} next${best.strength ? `. Your strongest area was ${best.strength.criterion.toLowerCase()}` : ""}` : "This interview has no score, because no answer was given";
   return (
@@ -37,9 +38,9 @@ export function Results({ view, results }: { view: SessionView; results: Session
             <Highlight heading="Fix this first" score={best.priority} text={best.priority.nextStep} />
           </div>
           <Exhibit
-            title={`${feedback.overall.toFixed(1)} out of 5 overall`}
+            title={`${feedback.overall.toFixed(1)} out of 5${stoppedEarly ? ` so far: you stopped at step ${view.step + 1} of ${view.steps.length}` : " overall"}`}
             actions={<EngineBadge engine={feedback.engine} model={feedback.model} />}
-            source={`${plural(answers, "message")} from you in this interview. The overall score is the average of ${plural(feedback.scores.length, "area")}.`}
+            source={`${plural(answers, "message")} from you in this interview.${feedback.engine === "rules" ? ` The overall score is the average of ${plural(feedback.scores.length, "area")}.` : ""}`}
             flush
           >
             <ul className="divide-y divide-border">

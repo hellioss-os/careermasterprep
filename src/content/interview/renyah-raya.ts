@@ -381,7 +381,7 @@ export const renyahRaya: Script = {
   ],
   scoreCommunication: true,
   limits:
-    "These are fixed rules that look for words, numbers and answer length in English. They cannot judge whether your logic holds, whether an unusual idea is good, or how you sound. A sound structure in unusual words may score too low. Ask a person for that view.",
+    "These are fixed rules that look for words, numbers and answer length in English. They cannot judge whether your logic holds, whether an unusual idea is good, or how you sound. A sound structure in unusual words may score too low, and the right words without a sound argument may score too high. Ask a person for that view.",
   modelAnswer: [
     { heading: "The answer in one sentence", body: "Stop the weekly price cuts and the multi-buy offer in minimarkets, keep the displays, and raise the list price by Rp 100 a pack. Together that takes operating profit from Rp 30 billion to about Rp 50 billion." },
     {

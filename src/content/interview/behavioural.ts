@@ -170,6 +170,6 @@ export const behavioural: Script = {
     { name: "Relevance", description: "Answers the question that was asked, with a specific link to consulting where asked.", checks: [{ step: "*", check: "relevance" }, { step: "*", check: "reason" }, { step: "*", check: "proof" }], stretch: "Open with one sentence that answers the question, and then tell the story." },
   ],
   limits:
-    "These are fixed rules that look for words, numbers and answer length in English. They cannot judge whether a story is convincing, whether it is the best example you have, or how you come across. A good answer in unusual words may score too low. Ask a person for that view.",
+    "These are fixed rules that look for words, numbers and answer length in English. They cannot judge whether a story is convincing, whether it is the best example you have, or how you come across. A good answer in unusual words may score too low, and the right words without a sound argument may score too high. Ask a person for that view.",
   modelAnswer: [],
 };
