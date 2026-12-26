@@ -131,6 +131,8 @@ function findLanguages(parts: Segment[]): Requirements["languages"] {
     if (part.section === "about") continue;
     const hits = [...part.text.matchAll(LANGUAGE_WORD)]
       .filter((m) => !NOT_LANGUAGE.test(part.text.slice(m.index + m[0].length, m.index + m[0].length + 30)))
+      // "Japanese or Korean, and for Japanese speakers N1" asks for one of two, not for Japanese as well.
+      .filter((m) => !(/\bfor $/i.test(part.text.slice(0, m.index)) && /^ speakers\b/i.test(part.text.slice(m.index + m[0].length))))
       .map((m) => ({ name: LANGUAGES[m.slice(1).findIndex(Boolean)]![0], at: m.index, end: m.index + m[0].length }));
     // Names that stand together share what is said about them: "Mandarin, Japanese or Korean is a plus".
     const groups: (typeof hits)[] = [];
@@ -261,7 +263,10 @@ function findYears(parts: Segment[]): Requirements["minYears"] {
       if (/\b(we|our|we've|firm|company|kami|perusahaan|founded|over|combined)\b/i.test(clause) && !/\b(you|candidates?|applicants?|at least|minimum|minimal|requires?)\b/i.test(clause)) return [];
       const word = m[1]!.toLowerCase();
       const years = /^\d/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word);
-      return years > 15 ? [] : [{ years, quote: quoteAt(p, m.index), preferred: isPreferred(p) }];
+      // "5+ years in sales, ideally in software" asks for the years. Only the kind is a preference.
+      const wish = `${clause.replace(/,\s*$/, "").split(/[,;(]/).at(-1)} ${p.text.slice(m.index).split(/[,;(]/)[0]}`;
+      const loose = PREFERRED.test(wish) || /^[^,;(]*[,;(]\s*(is |are |but |would be )?(a |an )?(strongly |highly )?(preferred|desirable|plus|advantage)\b/i.test(p.text.slice(m.index));
+      return years > 15 ? [] : [{ years, quote: quoteAt(p, m.index), preferred: isPreferred(p) && (p.section === "preferred" || loose) }];
     });
   });
   const required = found.filter((f) => !f.preferred);
@@ -271,7 +276,7 @@ function findYears(parts: Segment[]): Requirements["minYears"] {
 const NEGATED = /\b(do(es)? not|don['’]t|need not|not (required|necessary|limited)|no need|regardless of|without regard|irrespective|tidak (perlu|harus))\b/i;
 /** "Indonesian companies" and "fluent in Indonesian" are not about who may apply. */
 const DEMONYM = String.raw`(?:singaporeans|indonesians|malaysians|(?<!\b(?:in|speak|spoken|written|read|write|bahasa|fluent|and|or|english)\s)(?:singaporean|indonesian|malaysian)(?!\s(?!citizen|national|or\b|and\b|only\b|pr)[a-z]))`;
-const PEOPLE = String.raw`(?:citizens?|nationals?|PRs?\b|permanent residents?|${DEMONYM}|WNI|warga negara)`;
+const PEOPLE = String.raw`(?:citizens?\b|nationals?\b|PRs?\b|permanent residents?|${DEMONYM}|WNI|warga negara)`;
 const ONLY_THESE = new RegExp(
   [
     `${PEOPLE}[^.]{0,30}\\bonly\\b`,
@@ -288,6 +293,8 @@ const ONLY_THESE = new RegExp(
 const RIGHT_TO_WORK =
   /\b(right to work|(legally |already )?(authori[sz]ed|permitted|eligible|entitled) to work|work (authori[sz]ation|eligibility)|(valid|existing|current) (work|employment) (permit|pass|visa)|izin kerja)\b/i;
 
+const APPLIES_TO_PEOPLE = /\b(you|your|must|need|required?|requires|prerequisite|should|applicants?|candidates?|individuals|valid|legal(ly)?|full|current|existing|already|eligible|only)\b/i;
+
 function findWorkAuthorization(parts: Segment[]): Requirements["workAuthorization"] {
   type Found = NonNullable<Requirements["workAuthorization"]>;
   const found = parts.flatMap((p): Found[] => {
@@ -298,6 +305,8 @@ function findWorkAuthorization(parts: Segment[]): Requirements["workAuthorizatio
       return [{ rule, quote: quoteAt(p, only), preferred: isPreferred(p) }];
     }
     const right = p.text.search(RIGHT_TO_WORK);
+    // "Funding is aligned with work authorization" is about paperwork. A demand names a person or a need, or is a short line.
+    if (right !== -1 && p.text.length > 60 && !APPLIES_TO_PEOPLE.test(p.text)) return [];
     return right === -1 || SPONSOR.test(p.text) ? [] : [{ rule: "right_to_work", quote: quoteAt(p, right), preferred: isPreferred(p) }];
   });
   return found.find((f) => !f.preferred && f.rule !== "right_to_work") ?? firstOf(found);
