@@ -62,7 +62,7 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
       >
         <ol className="divide-y divide-border border-t border-border">
           {rows.map((row) => (
-            <Row key={row.id} row={row} today={today} />
+            <Row key={row.id} row={row} today={today} timeZone={timeZone} />
           ))}
         </ol>
       </Exhibit>
@@ -71,13 +71,15 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
   );
 }
 
-function Row({ row, today }: { row: PreparationView; today: string }) {
+function Row({ row, today, timeZone }: { row: PreparationView; today: string; timeZone: string }) {
   const { job, application, cv, reviewed } = row;
   const name = jobName(job);
   const moved = movedOn(reviewed);
   const inReview = row.status === "needs_review" && !moved;
   const blocks = inReview ? approvalBlocks(reviewed) : [];
-  const ruledOut = row.failedGates.length > 0 && !row.anyway;
+  const { ruledOut, posting } = row;
+  const day = (at: Date) => formatDate(todayIn(timeZone, at));
+  const takenDown = posting?.closedAt ? `The employer took this down on ${day(posting.closedAt)}.` : null;
   const showChecks = inReview || row.status === "awaiting_user_submission";
   return (
     <li id={`p-${row.id}`} className="flex scroll-mt-4 flex-col gap-3 px-4 py-4 text-sm target:bg-accent-soft lg:px-6">
@@ -100,7 +102,9 @@ function Row({ row, today }: { row: PreparationView; today: string }) {
         </div>
       </div>
 
-      {row.note && <p className={row.status === "failed" ? "text-danger" : "text-text-muted"}>{row.note}</p>}
+      {takenDown && !["awaiting_user_submission", "submitted", "cancelled"].includes(row.status) && <p className="border-l-2 border-danger pl-3 font-semibold text-danger">{takenDown}</p>}
+
+      {row.note && !(takenDown && row.ruledOut && !cv) && <p className={row.status === "failed" ? "text-danger" : "text-text-muted"}>{row.note}</p>}
       {row.status === "failed" && (!job.company || !job.title) && (
         <Link href={`/jobs/${job.id}/edit`} className={link}>
           Edit the job
@@ -184,6 +188,8 @@ function Row({ row, today }: { row: PreparationView; today: string }) {
           jobId={job.id}
           system={row.adapter ? SUBMISSION_CAPABILITIES[row.adapter].name : null}
           today={today}
+          takenDown={takenDown}
+          lastListed={posting && !posting.closedAt ? day(posting.lastSeenAt) : null}
         />
       )}
       {row.status === "submitted" && application && <p>{application.submittedOn ? `You sent it on ${formatDate(application.submittedOn)}.` : "You said you sent it. No date was recorded."}</p>}

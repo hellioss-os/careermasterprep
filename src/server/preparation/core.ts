@@ -29,7 +29,9 @@ export async function createBatch(user: { id: string }, { postingIds, jobIds, te
         .where(and(eq(jobs.userId, user.id), inArray(jobs.id, jobIds)))
     : [];
   if (mine.length < jobIds.length) throw new UserError("One of those jobs no longer exists. Reload the page and choose again.");
-  const saved = await Promise.all(postingIds.map((id) => posting.savePosting(user.id, id)));
+  // One after another: the same role on two boards is one job, and the second has to find the first.
+  const saved: string[] = [];
+  for (const id of postingIds) saved.push(await posting.savePosting(user.id, id));
   const chosen = [...new Set([...saved, ...jobIds])];
 
   const [rows, open, applied, today] = await Promise.all([
@@ -193,8 +195,8 @@ export async function retry(userId: string, id: string) {
 export async function prepareAnyway(userId: string, id: string) {
   const [row] = await loadPreparations(userId, { id });
   if (!row) throw new UserError(GONE);
-  if (row.status !== "needs_review" || !row.failedGates.length || row.anyway) throw new UserError(CHANGED);
-  await moveOrExplain(userId, { id, from: ["needs_review"], to: "queued", actor: "person", event: ANYWAY, note: "" });
+  if (row.status !== "needs_review" || !row.ruledOut) throw new UserError(CHANGED);
+  await moveOrExplain(userId, { id, from: ["needs_review"], to: "queued", actor: "person", event: ANYWAY, note: row.cv ? undefined : "" });
 }
 
 /**
@@ -292,7 +294,7 @@ export async function saveLetter(userId: string, { id, text, before }: { id: str
   );
 }
 
-export type Claim = { id: string; batchId: string; jobId: string; applicationId: string | null; cvVersionId: string | null; coverLetter: string | null; startedAt: string };
+export type Claim = { id: string; batchId: string; jobId: string; applicationId: string | null; cvVersionId: string | null; coverLetter: string | null; note: string; startedAt: string };
 
 /** Takes one waiting row, or one left behind by a closed page. Two tabs asking at once never get the same one. */
 export async function claimNext(userId: string, batchId: string, stuckMinutes: number): Promise<Claim | null> {
@@ -305,18 +307,18 @@ export async function claimNext(userId: string, batchId: string, stuckMinutes: n
       order by position limit 1
       for update skip locked
     ), claimed as (
-      update ${preparations} p set status = 'preparing', started_at = clock_timestamp(), note = '', updated_at = now()
+      update ${preparations} p set status = 'preparing', started_at = clock_timestamp(), note = case when p.cv_version_id is null then '' else p.note end, updated_at = now()
       from next where p.id = next.id
       returning p.*, next.status as from_status
     ), noted as (
       insert into ${preparationEvents} (user_id, preparation_id, actor, from_status, to_status, note)
       select user_id, id, 'app', from_status, 'preparing', case when from_status = 'queued' then '' else 'Started again after it was interrupted.' end from claimed
     )
-    select id, batch_id, job_id, application_id, cv_version_id, cover_letter, started_at::text as started_at from claimed
+    select id, batch_id, job_id, application_id, cv_version_id, cover_letter, note, started_at::text as started_at from claimed
   `);
   const row = rows[0];
   if (!row) return null;
-  return { id: row.id!, batchId: row.batch_id!, jobId: row.job_id!, applicationId: row.application_id ?? null, cvVersionId: row.cv_version_id ?? null, coverLetter: row.cover_letter ?? null, startedAt: row.started_at! };
+  return { id: row.id!, batchId: row.batch_id!, jobId: row.job_id!, applicationId: row.application_id ?? null, cvVersionId: row.cv_version_id ?? null, coverLetter: row.cover_letter ?? null, note: row.note ?? "", startedAt: row.started_at! };
 }
 
 export async function ownsCv(userId: string, id: string): Promise<boolean> {

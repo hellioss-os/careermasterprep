@@ -1,7 +1,8 @@
 import type { CoverLetter, FactInput } from "@/lib/ai/types";
 import { blankContent, cleanLine } from "@/lib/cv/content";
 import { dateRange, isUnfinished, recency } from "@/lib/cv/dates";
-import { blocks, checkTruth, suggestStudyDates, type TruthJob } from "@/lib/cv/truth";
+import { claimsStatus } from "@/lib/cv/status-claims";
+import { checkTruth, suggestStudyDates, type TruthJob } from "@/lib/cv/truth";
 
 /** Only the person knows this, so the app never writes it. Approval waits until it is replaced. */
 export const REASON_GAP = "[Your reason: say in one or two sentences why you want this role at this employer.]";
@@ -57,20 +58,48 @@ export function outlineLetter({ job, facts, fullName, today, matched }: Basis & 
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentions = (text: string, name: string, flags: string) => new RegExp(`(?<![\\p{L}\\d])${escape(name)}(?![\\p{L}\\d])`, flags).test(text);
+
+/** Words that look ahead to the job. Only after one of these is naming it no claim about the person. */
+const AHEAD = "(?:appl(?:y|ying) (?:for|to)|application (?:for|to)|interested in|suits|fits|relevant to|useful for|prepare[sd]? me for|bring (?:this|that|it|these|them|my \\w+) to)";
+/** Having been with this employer, said without its name. */
+const BEEN_THERE = /\b(?:work(?:ed|ing)?|intern(?:ed|ing|ship)?|employed|serv(?:ed|ing)|joined|been|was|were|help(?:ed|ing)|led|managed|spent|experience)\b[^.!?]{0,80}\b(?:there|here|you|your|(?:the|this) (?:company|firm|employer|organi[sz]ation))\b/i;
+/** Too common to stand for one employer. */
+const COMMON = /^(?:the|pt|cv|group|global|international|consulting|bank|national|new|first)$/i;
 
 /**
- * Keeps the paragraphs in which the truth check finds nothing unsupported, and adds the gap for the person's own reason.
+ * The paragraph without the words that only say which job is applied for, or null when it says something about that
+ * employer or title that the cited facts do not. "Applying for the role at Acme" may stand at the end of a sentence;
+ * "at Acme I worked" and "at Acme, where I worked" are claims.
+ */
+function withoutTheJob(text: string, job: Basis["job"], cited: FactInput[]): string | null {
+  const [title, company] = [job.title.trim(), job.company.trim()];
+  const role = `(?:${[...(title ? [`${escape(title)}(?: (?:role|position|job|vacancy|opening))?`] : []), "role", "position", "job", "vacancy", "opening"].join("|")})`;
+  const at = company ? `(?: (?:at|with) ${escape(company)})?` : "";
+  const named = new RegExp(`\\b(${AHEAD}) (?:(?:the|a|an|this|your) )?(?:${role}${at}${company ? `|${escape(company)}` : ""})(?=\\s*(?:[.!?](?:\\s|$)|$))`, "giu");
+  const rest = text.replace(named, "$1 this");
+  const known = cited.map((f) => `${f.title} ${f.organization} ${f.detail}`).join("\n");
+  // An employer is often called by the first word of its name.
+  const short = company.split(/\s+/).find((w) => !COMMON.test(w)) ?? "";
+  const unknown = (name: string, flags: string) => name.length > 1 && mentions(rest, name, flags) && !mentions(known, name, "iu");
+  if (unknown(company, "iu") || unknown(short, "u") || unknown(title, "iu") || BEEN_THERE.test(rest)) return null;
+  return rest;
+}
+
+/**
+ * Keeps the paragraphs in which the truth check questions nothing, and adds the gap for the person's own reason.
  * Null when none is left.
  */
 export function checkedLetter({ letter, job, facts, fullName, today, truthJob }: Basis & { letter: CoverLetter; truthJob: TruthJob }): string | null {
-  const named = [job.company, job.title].filter((s) => s.trim()).map((s) => new RegExp(escape(s), "gi"));
   const kept = letter.paragraphs.flatMap(({ text, factIds }) => {
     const plain = cleanLine(text.replaceAll("**", ""));
-    // Naming the job applied for is no claim about the person.
-    const claims = named.reduce((s, re) => s.replace(re, "this one"), plain);
+    // Nobody has looked at this yet, so a warning is reason enough. A fact cannot prove a legal status or a title at all.
+    if (!plain || !factIds.length || claimsStatus(plain)) return [];
+    const claims = withoutTheJob(plain, job, facts.filter((f) => factIds.includes(f.id)));
+    if (claims === null) return [];
     const bullet = { id: "paragraph", text: claims, factIds };
     const content = { ...blankContent(fullName, ""), sections: [{ id: "letter", title: "Letter", entries: [{ id: "entry", heading: "", organization: "", dates: "", factIds: [], bullets: [bullet] }] }] };
-    return plain && factIds.length && blocks(checkTruth({ content, facts, job: truthJob, today })).length === 0 ? [plain] : [];
+    return checkTruth({ content, facts, job: truthJob, today }).length === 0 ? [plain] : [];
   });
   return kept.length ? wrap(fullName, [opening(job), REASON_GAP, ...kept]) : null;
 }

@@ -3,12 +3,13 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { cvVersions, db, preparationBatches, preparations } from "@/db";
 import { runAI } from "@/lib/ai";
 import type { CurrentUser } from "@/lib/auth/user";
-import { todayIn } from "@/lib/dates";
+import { formatDate, todayIn } from "@/lib/dates";
 import type { CvTemplate, PreparationStatus } from "@/lib/domain/preparation";
 import { STAGE_LABELS } from "@/lib/domain/stages";
 import { UserError } from "@/lib/errors";
 import { currentGates, jobName } from "@/lib/jobs/list";
 import { checkedLetter, outlineLetter } from "@/lib/preparation/letter";
+import { against } from "@/lib/preparation/review";
 import { STUCK_MINUTES } from "@/lib/preparation/status";
 import { isSent } from "@/lib/tracker/stages";
 import { plural } from "@/lib/utils";
@@ -18,7 +19,7 @@ import { listConfirmedFacts } from "@/server/facts/queries";
 import { assessWithRules, startApplication } from "@/server/jobs/core";
 import { getJobDetail } from "@/server/jobs/queries";
 import { claimNext, limitReached, move, ownsCv, type Claim } from "./core";
-import { attemptsOf } from "./queries";
+import { attemptsOf, NOTHING_MADE, postingOf } from "./queries";
 
 export type StepResult =
   | { state: "worked"; job: string; status: PreparationStatus }
@@ -53,20 +54,25 @@ export async function prepareNext(user: CurrentUser, batchId: string): Promise<S
 
     const today = todayIn(user.profile.timeZone);
     const failed = found.fit ? currentGates(found.fit, found.job, today).filter((g) => g.verdict === "fail") : [];
-    if (failed.length && !attempts.anyway) return await end("needs_review", "Nothing was made yet, because the posting rules you out as stated.");
+    const posting = await postingOf(found.job.postingId);
+    const closedAt = posting?.closedAt ?? null;
+    const why = against({ failedGates: failed.length, closedAt, anywayAt: attempts.anywayAt });
+    if (why && !claim.cvVersionId) {
+      return await end("needs_review", `${NOTHING_MADE}, because ${why === "closed" ? `the employer took it down on ${formatDate(todayIn(user.profile.timeZone, closedAt!))}` : "the posting rules you out as stated"}.`);
+    }
 
     const applicationId = await startApplication(user.id, { id: claim.jobId });
     await keep(claim, user.id, { applicationId });
 
     const person = { id: user.id, timeZone: user.profile.timeZone, fullName: user.profile.fullName, email: user.email };
-    const cv = await cvFor(person, claim, attempts.firstStart, cvName(found.job), batch.template);
-    await keep(claim, user.id, { cvVersionId: cv.id });
+    const cv = await cvFor(person, { ...claim, note: claim.note || attempts.lastNote }, attempts.firstStart, cvName(found.job), batch.template);
+    await keep(claim, user.id, { cvVersionId: cv.id, note: cv.note });
 
     if (batch.withCoverLetter && claim.coverLetter === null) {
       const letter = await writeLetter(user, found, today);
       await keep(claim, user.id, { coverLetter: letter.text, coverLetterEngine: letter.engine });
     }
-    return await end("needs_review", cv.pageCount === null ? "" : `The CV came out at ${plural(cv.pageCount, "page")}.`);
+    return await end("needs_review", cv.note);
   } catch (error) {
     if (error instanceof LostClaim) return { state: "busy" };
     if (!(error instanceof UserError)) console.error("preparation failed", { name: error instanceof Error ? error.name : "unknown" });
@@ -98,7 +104,7 @@ async function freshDetail(user: CurrentUser, jobId: string) {
 }
 
 /** Writes down what exists so far, so an interrupted attempt carries on from there. */
-async function keep(claim: Claim, userId: string, values: Partial<Pick<typeof preparations.$inferInsert, "applicationId" | "cvVersionId" | "coverLetter" | "coverLetterEngine">>) {
+async function keep(claim: Claim, userId: string, values: Partial<Pick<typeof preparations.$inferInsert, "applicationId" | "cvVersionId" | "note" | "coverLetter" | "coverLetterEngine">>) {
   const rows = await db()
     .update(preparations)
     .set(values)
@@ -109,8 +115,8 @@ async function keep(claim: Claim, userId: string, values: Partial<Pick<typeof pr
 
 const cvName = (job: { title: string | null; company: string | null }) => jobName(job).slice(0, 100);
 
-async function cvFor(person: Parameters<typeof createTailoredCv>[0], claim: Claim, firstStart: Date | null, name: string, template: CvTemplate): Promise<{ id: string; pageCount: number | null }> {
-  if (claim.cvVersionId && (await ownsCv(person.id, claim.cvVersionId))) return { id: claim.cvVersionId, pageCount: null };
+async function cvFor(person: Parameters<typeof createTailoredCv>[0], claim: Claim, firstStart: Date | null, name: string, template: CvTemplate): Promise<{ id: string; note: string }> {
+  if (claim.cvVersionId && (await ownsCv(person.id, claim.cvVersionId))) return { id: claim.cvVersionId, note: claim.note };
   if (firstStart) {
     // An earlier attempt may have stopped between making the CV and writing down its id.
     const [orphan] = await db()
@@ -127,10 +133,21 @@ async function cvFor(person: Parameters<typeof createTailoredCv>[0], claim: Clai
       )
       .orderBy(desc(cvVersions.createdAt))
       .limit(1);
-    if (orphan) return { id: orphan.id, pageCount: null };
+    if (orphan) return { id: orphan.id, note: "Making this CV was interrupted. Check its summary: a sentence your facts do not support may have been left out." };
   }
   const made = await createTailoredCv(person, { jobId: claim.jobId, name, template });
-  return { id: made.cvVersionId, pageCount: made.pageCount };
+  return { id: made.cvVersionId, note: aboutCv(made.pageCount, made.summaryLeftOut) };
+}
+
+/** What the person has to know about a CV that was just made. */
+function aboutCv(pageCount: number | null, leftOut: string[]): string {
+  const missing = leftOut.map((s) => `“${s}”`).join(" ");
+  return [
+    pageCount === null ? "" : `The CV came out at ${plural(pageCount, "page")}.`,
+    leftOut.length ? `Left out of your summary, because no confirmed fact supports ${leftOut.length === 1 ? "it" : "them"}: ${missing}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 type Detail = Awaited<ReturnType<typeof freshDetail>>;

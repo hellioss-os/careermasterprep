@@ -33,8 +33,8 @@ export function followStage(to: Stage): { from: PreparationStatus[]; to: Prepara
   return null;
 }
 
-/** The note on the move back to the queue that lets a preparation go on past a failed eligibility check. */
-export const ANYWAY = "You chose to prepare it although the posting rules you out as stated.";
+/** The note on the move back to the queue that lets a preparation go on past a failed eligibility check or a vacancy that was taken down. */
+export const ANYWAY = "You chose to prepare it anyway.";
 
 /** Times one job may be started before it counts as failed. */
 export const MAX_ATTEMPTS = 3;
