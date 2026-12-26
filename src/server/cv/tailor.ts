@@ -28,6 +28,8 @@ export type TailoredCv = {
   pageCount: number | null;
   /** "rules" chose and ordered lines without changing words. "ai" also reworded some of them. */
   engine: "rules" | "ai";
+  /** Sentences of the person's own summary that no confirmed fact supports. They are not on the CV, and the person is told. */
+  summaryLeftOut: string[];
 };
 
 type FactRow = Awaited<ReturnType<typeof listConfirmedFacts>>[number];
@@ -79,5 +81,5 @@ export async function createTailoredCv(user: CvUser, input: { jobId: string; nam
   const reason = `Tailored for ${jobLabel(job)}${leftOut.length ? `, with ${plural(leftOut.length, "line or entry", "lines or entries")} left out` : ""}${header.leftOut.length ? `. ${plural(header.leftOut.length, "sentence")} of your summary left out, because your confirmed facts do not support ${header.leftOut.length === 1 ? "it" : "them"}` : ""}${reworded ? ". AI reworded some lines" : ""}`;
   const cvVersionId = await insertVersion({ userId: user.id, name: input.name, jobId: input.jobId, content, template: input.template }, reason.slice(0, 500));
   const printable = unprintable(printedLines(content, input.template).join("")).length === 0;
-  return { cvVersionId, issues: checkTruth({ content, facts, job, today }), pageCount: printable ? fitCv(content, input.template).pages.length : null, engine: reworded ? "ai" : "rules" };
+  return { cvVersionId, issues: checkTruth({ content, facts, job, today }), pageCount: printable ? fitCv(content, input.template).pages.length : null, engine: reworded ? "ai" : "rules", summaryLeftOut: header.leftOut };
 }
