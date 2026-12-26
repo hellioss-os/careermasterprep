@@ -1,16 +1,18 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { careerFacts, cvVersions, db, jobs } from "@/db";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { careerFacts, cvRevisions, cvVersions, db, jobs } from "@/db";
 import { runAI } from "@/lib/ai";
 import { blankContent, cleanContent, contentFactIds, contentFromFacts, copyContent, filterFactLinks } from "@/lib/cv/content";
 import { DocxEditError, editParagraphs, type ParagraphEdit } from "@/lib/cv/docx-edit";
 import { factKey, factsFromText } from "@/lib/cv/facts-from-text";
 import type { CreateVersionInput, SaveVersionInput } from "@/lib/cv/schemas";
+import { plainText } from "@/lib/cv/text";
 import { allBullets, reviewEdits, type Suggestion } from "@/lib/cv/suggestions";
 import { ZipError } from "@/lib/cv/zip";
 import { todayIn } from "@/lib/dates";
 import type { CvContent } from "@/lib/domain/cv";
+import type { CvTemplate } from "@/lib/domain/preparation";
 import { UserError } from "@/lib/errors";
 import { getOwnedDocument, readDocument, storeDocument } from "@/server/documents/core";
 import { TYPES } from "@/server/documents/inspect";
@@ -20,6 +22,15 @@ import { getOwnedVersion, toFactInput, truthJob } from "./queries";
 export type CvUser = { id: string; timeZone: string; fullName: string; email: string };
 
 const GONE = "That CV version no longer exists.";
+
+/** A new version and the first entry of its history, saved together. */
+export async function insertVersion(values: Omit<typeof cvVersions.$inferInsert, "id">, reason: string): Promise<string> {
+  const id = crypto.randomUUID();
+  const version = db().insert(cvVersions).values({ ...values, id });
+  if (!values.content) await version;
+  else await db().batch([version, db().insert(cvRevisions).values({ userId: values.userId, cvVersionId: id, content: values.content, template: values.template ?? "standard", reason })]);
+  return id;
+}
 
 async function requireJob(userId: string, jobId: string | null) {
   if (!jobId) return;
@@ -32,13 +43,15 @@ async function requireJob(userId: string, jobId: string | null) {
 
 export async function createVersion(user: CvUser, input: CreateVersionInput): Promise<string> {
   await requireJob(user.id, input.jobId);
-  const base = { userId: user.id, name: input.name, jobId: input.jobId };
+  const base = { userId: user.id, name: input.name, jobId: input.jobId, template: input.template ?? "standard" };
   const person = { fullName: user.fullName, contactLine: user.email };
-  let values: typeof cvVersions.$inferInsert;
+  let values: Omit<typeof cvVersions.$inferInsert, "id">;
+  let reason = "Started blank";
   if (input.start === "copy") {
     const source = input.sourceId ? await getOwnedVersion(user.id, input.sourceId) : null;
     if (!source) throw new UserError(GONE);
-    values = { ...base, parentId: source.id, documentId: source.documentId, content: source.content && copyContent(source.content), isSample: source.isSample };
+    reason = `Copied from ${source.name}`;
+    values = { ...base, template: input.template ?? source.template, parentId: source.id, documentId: source.documentId, content: source.content && copyContent(source.content), isSample: source.isSample };
   } else if (input.start === "file") {
     const document = input.sourceId ? await getOwnedDocument(user.id, input.sourceId) : null;
     if (!document) throw new UserError("That file no longer exists.");
@@ -46,52 +59,95 @@ export async function createVersion(user: CvUser, input: CreateVersionInput): Pr
   } else if (input.start === "facts") {
     const facts = await listConfirmedFacts(user.id);
     if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page, or start from a blank CV.");
+    reason = "Made from your confirmed facts";
     values = { ...base, content: contentFromFacts(person, facts, todayIn(user.timeZone)) };
   } else {
     values = { ...base, content: blankContent(person.fullName, person.contactLine) };
   }
-  const [row] = await db().insert(cvVersions).values(values).returning({ id: cvVersions.id });
-  return row!.id;
+  return insertVersion(values, reason);
 }
 
-/**
- * Saves only if nobody saved since the page loaded. Links to facts that are not the person's are dropped,
- * so a deleted fact shows up as a line without a source instead of blocking the save.
- */
-export async function saveVersion(user: { id: string }, input: SaveVersionInput): Promise<{ updatedAt: string; content: CvContent | null }> {
+/** Links to facts that are not the person's are dropped, so a deleted fact shows up as a line without a source. */
+async function withOwnFacts(userId: string, content: CvContent): Promise<CvContent> {
+  const ids = contentFactIds(content);
+  const owned = ids.length
+    ? await db()
+        .select({ id: careerFacts.id })
+        .from(careerFacts)
+        .where(and(eq(careerFacts.userId, userId), inArray(careerFacts.id, ids)))
+    : [];
+  const mine = new Set(owned.map((f) => f.id));
+  return filterFactLinks(content, (id) => mine.has(id));
+}
+
+type Saved = { updatedAt: string; content: CvContent | null; template: CvTemplate };
+
+/** Writes the version and its history in one statement, and only if nobody saved since the page loaded. */
+async function write(userId: string, current: typeof cvVersions.$inferSelect, next: { name: string; jobId: string | null; content: CvContent | null; template: CvTemplate; openedAt: string; reason: string }): Promise<Saved> {
+  // Always later than the version it replaces, even within one millisecond or with an uneven clock.
+  const updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
+  const content = next.content && JSON.stringify(next.content);
+  const saved = await db().execute(sql`
+    with saved as (
+      update ${cvVersions}
+      set name = ${next.name}, job_id = ${next.jobId}::uuid, content = ${content}::jsonb, template = ${next.template}, updated_at = ${updatedAt.toISOString()}::timestamptz
+      -- The browser keeps milliseconds and the database microseconds.
+      where id = ${current.id}::uuid and user_id = ${userId}::uuid and date_trunc('milliseconds', updated_at) = ${next.openedAt}::timestamptz
+      returning id
+    ),
+    -- A version from before there was a history keeps the state it had.
+    earlier as (
+      insert into ${cvRevisions} (user_id, cv_version_id, content, template, reason, created_at)
+      select ${userId}::uuid, saved.id, ${JSON.stringify(current.content)}::jsonb, ${current.template}, 'Before the history began', ${current.updatedAt.toISOString()}::timestamptz
+      from saved
+      where ${current.content !== null} and not exists (select 1 from ${cvRevisions} r where r.cv_version_id = saved.id)
+    ),
+    history as (
+      insert into ${cvRevisions} (user_id, cv_version_id, content, template, reason, created_at)
+      select ${userId}::uuid, saved.id, ${content}::jsonb, ${next.template}, ${next.reason}, ${updatedAt.toISOString()}::timestamptz
+      from saved
+      where ${content !== null}
+    )
+    select id from saved
+  `);
+  if (saved.rows.length === 0) {
+    throw new UserError("This CV was changed somewhere else after you opened it, so your changes were not saved over it. Copy anything you need, then reload the page.");
+  }
+  return { updatedAt: updatedAt.toISOString(), content: next.content, template: next.template };
+}
+
+export async function saveVersion(user: { id: string }, input: SaveVersionInput): Promise<Saved> {
   const [current] = await Promise.all([getOwnedVersion(user.id, input.id), requireJob(user.id, input.jobId)]);
   if (!current) throw new UserError(GONE);
   if ((current.content === null) !== (input.content === null)) throw new UserError("This version has changed. Reload the page to see the latest.");
-  let content = input.content && cleanContent(input.content);
-  if (content) {
-    const ids = contentFactIds(content);
-    const owned = ids.length
-      ? await db()
-          .select({ id: careerFacts.id })
-          .from(careerFacts)
-          .where(and(eq(careerFacts.userId, user.id), inArray(careerFacts.id, ids)))
-      : [];
-    const mine = new Set(owned.map((f) => f.id));
-    content = filterFactLinks(content, (id) => mine.has(id));
-  }
-  // Always later than the version it replaces, even within one millisecond or with an uneven clock.
-  const updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
-  const saved = await db()
-    .update(cvVersions)
-    .set({ name: input.name, jobId: input.jobId, content, updatedAt })
-    .where(
-      and(
-        eq(cvVersions.id, input.id),
-        eq(cvVersions.userId, user.id),
-        // The browser keeps milliseconds and the database microseconds.
-        sql`date_trunc('milliseconds', ${cvVersions.updatedAt}) = ${input.updatedAt}::timestamptz`,
-      ),
-    )
-    .returning({ id: cvVersions.id });
-  if (saved.length === 0) {
-    throw new UserError("This CV was changed somewhere else after you opened it, so your changes were not saved over it. Copy anything you need, then reload the page.");
-  }
-  return { updatedAt: updatedAt.toISOString(), content };
+  const content = input.content && (await withOwnFacts(user.id, cleanContent(input.content)));
+  return write(user.id, current, { name: input.name, jobId: input.jobId, content, template: input.template ?? current.template, openedAt: input.updatedAt, reason: "Saved" });
+}
+
+/** The history without the contents, newest first. */
+export const listRevisions = (userId: string, versionId: string) =>
+  db()
+    .select({ id: cvRevisions.id, reason: cvRevisions.reason, template: cvRevisions.template, createdAt: cvRevisions.createdAt })
+    .from(cvRevisions)
+    .where(and(eq(cvRevisions.cvVersionId, versionId), eq(cvRevisions.userId, userId)))
+    .orderBy(desc(cvRevisions.createdAt))
+    .limit(100);
+
+export async function getRevision(user: { id: string }, versionId: string, revisionId: string) {
+  const [row] = await db()
+    .select({ content: cvRevisions.content, template: cvRevisions.template, createdAt: cvRevisions.createdAt })
+    .from(cvRevisions)
+    .where(and(eq(cvRevisions.id, revisionId), eq(cvRevisions.cvVersionId, versionId), eq(cvRevisions.userId, user.id)));
+  if (!row) throw new UserError("That earlier version no longer exists.");
+  return row;
+}
+
+/** Brings an earlier state back as a new entry, so nothing that came after it is lost. */
+export async function restoreRevision(user: { id: string }, input: { id: string; revisionId: string; updatedAt: string }): Promise<Saved> {
+  const [current, revision] = await Promise.all([getOwnedVersion(user.id, input.id), getRevision(user, input.id, input.revisionId)]);
+  if (!current) throw new UserError(GONE);
+  const content = await withOwnFacts(user.id, revision.content);
+  return write(user.id, current, { name: current.name, jobId: current.jobId, content, template: revision.template, openedAt: input.updatedAt, reason: `Restored from ${revision.createdAt.toISOString()}` });
 }
 
 export async function deleteVersion(user: { id: string }, id: string) {
@@ -156,7 +212,7 @@ export async function suggestEdits(user: { id: string; timeZone: string }, versi
   const facts = confirmed.map(toFactInput);
   const byId = new Map(facts.map((f) => [f.id, f]));
   // Only lines that already rest on confirmed facts, and only the facts those lines use.
-  const bullets = allBullets(content).filter((b) => b.text.trim() && b.factIds.length > 0 && b.factIds.every((id) => byId.has(id)));
+  const bullets = allBullets(content).map((b) => ({ ...b, text: plainText(b.text) })).filter((b) => b.text.trim() && b.factIds.length > 0 && b.factIds.every((id) => byId.has(id)));
   if (bullets.length === 0) throw new UserError("Link your lines to confirmed facts first. Suggestions only use lines that have a source.");
   const used = [...new Set(bullets.flatMap((b) => b.factIds))].map((id) => byId.get(id)!);
   const result = await runAI(user.id, "suggest_cv_edits", (ai) => ai.suggestCvEdits({ bullets, facts: used, jobDescription: (job?.description ?? "").slice(0, 20_000) }));

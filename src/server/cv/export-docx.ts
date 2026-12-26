@@ -1,62 +1,105 @@
 import "server-only";
-import { AlignmentType, BorderStyle, Document, HeadingLevel, LevelFormat, Packer, Paragraph, TabStopType, TextRun } from "docx";
-import { printable } from "@/lib/cv/content";
-import type { CvContent } from "@/lib/domain/cv";
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, LevelFormat, LineRuleType, Packer, Paragraph, TabStopType, TextRun, UnderlineType, type IParagraphOptions } from "docx";
+import type { Block, BlockKind } from "@/lib/cv/blocks";
+import { A4, measure, type Setting } from "@/lib/cv/page";
+import { TEMPLATES } from "@/lib/cv/templates";
+import type { Run } from "@/lib/cv/text";
+import type { CvTemplate } from "@/lib/domain/preparation";
 
-/** A4 in twentieths of a point, with 2 cm margins at the sides. */
-const PAGE = { width: 11906, height: 16838 };
-const SIDE = 1134;
-const TEXT_WIDTH = PAGE.width - 2 * SIDE;
 const FONT = "Arial";
+/** Word counts distances in twentieths of a point and letters in half points. */
+const twips = (pt: number) => Math.round(pt * 20);
+const halves = (pt: number) => Math.round(pt * 2);
+/** The part of the size that Arial keeps below the baseline. */
+const DESCENT = 0.212;
+/** Points between a heading and its line. */
+const RULE_SPACE = 1;
+const STYLE: Partial<Record<BlockKind, IParagraphOptions>> = {
+  name: { style: "Title" },
+  heading: { heading: HeadingLevel.HEADING_1 },
+  org: { heading: HeadingLevel.HEADING_2 },
+  role: { style: "CvRole" },
+  bullet: { numbering: { reference: "bullet", level: 0 } },
+  item: { numbering: { reference: "item", level: 0 } },
+};
 
-/** One column, real headings and a real list, so Word and applicant systems both read it. */
-export async function renderDocx(content: CvContent): Promise<Uint8Array> {
-  const cv = printable(content);
-  const children: Paragraph[] = [];
-  if (cv.fullName) children.push(new Paragraph({ style: "Title", children: [new TextRun(cv.fullName)] }));
-  if (cv.contactLine) children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun(cv.contactLine)] }));
-  if (cv.summary.text) children.push(new Paragraph({ spacing: { before: 60, after: 60 }, children: [new TextRun(cv.summary.text)] }));
+/** The same paragraphs and distances as the PDF, as real styles, tab stops, borders and lists that Word can edit. */
+export async function renderDocx(blocks: Block[], template: CvTemplate, setting: Setting, name: string): Promise<Uint8Array> {
+  const spec = TEMPLATES[template];
+  const { style, gap } = measure(spec, setting);
+  const color = (c: string) => c.slice(1);
+  const textRun = (r: Run, size: number) =>
+    new TextRun({
+      text: r.text,
+      // Said out loud either way, because heading styles are bold.
+      bold: Boolean(r.bold),
+      italics: Boolean(r.italic),
+      size: halves(size),
+      ...(r.underline ? { underline: { type: UnderlineType.SINGLE } } : {}),
+      ...(r.link ? { color: color(spec.linkColor) } : {}),
+    });
+  const runs = (list: Run[], size: number) => list.map((r) => (r.link ? new ExternalHyperlink({ link: r.link, children: [textRun(r, size)] }) : textRun(r, size)));
 
-  for (const section of cv.sections) {
-    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(section.title)] }));
-    for (const entry of section.entries) {
-      // The first line that exists carries the dates at the right.
-      const main = entry.heading || entry.organization;
-      const second = entry.heading ? entry.organization : "";
-      if (main || entry.dates) {
-        children.push(
-          new Paragraph({
-            heading: main ? HeadingLevel.HEADING_2 : undefined,
-            keepNext: Boolean(second || entry.bullets.length),
-            tabStops: [{ type: TabStopType.RIGHT, position: TEXT_WIDTH }],
-            children: [...(main ? [new TextRun(main)] : []), ...(entry.dates ? [new TextRun({ text: main ? `\t${entry.dates}` : entry.dates, bold: false })] : [])],
-          }),
-        );
-      }
-      if (second) children.push(new Paragraph({ keepNext: entry.bullets.length > 0, children: [new TextRun(second)] }));
-      for (const bullet of entry.bullets) children.push(new Paragraph({ numbering: { reference: "bullets", level: 0 }, spacing: { before: 30 }, children: [new TextRun(bullet.text)] }));
-    }
-  }
+  const paragraphs = blocks.map((b, i) => {
+    const s = style(b.kind);
+    const previous = blocks[i - 1];
+    const next = blocks[i + 1]?.kind;
+    // The distance between two baselines is the line height plus the space before. The part of a letter below its
+    // baseline counts too, and so does the line under a heading.
+    const before = previous ? Math.max(0, gap(previous.kind, b.kind) - s.pitch + DESCENT * (s.size - style(previous.kind).size) - (previous.kind === "heading" ? spec.rule.width + RULE_SPACE : 0)) : 0;
+    const keepNext = b.kind === "heading" || ((b.kind === "org" || b.kind === "role") && (next === "role" || next === "bullet"));
+    const right = b.right?.length ? b.right : null;
+    const indent = s.dot === undefined ? { left: twips(s.x - spec.left) } : { left: twips(s.x - spec.left), hanging: twips(s.x - s.dot) };
+    return new Paragraph({
+      ...STYLE[b.kind],
+      alignment: s.align === "center" ? AlignmentType.CENTER : s.align === "justify" ? AlignmentType.BOTH : AlignmentType.LEFT,
+      spacing: { before: twips(before), after: 0, line: twips(s.pitch), lineRule: LineRuleType.EXACT },
+      indent: s.align === "center" ? { left: 0 } : indent,
+      keepNext,
+      keepLines: b.kind !== "text" && b.kind !== "label",
+      ...(right ? { tabStops: [{ type: TabStopType.RIGHT, position: twips(spec.dateRight - spec.left) }] } : {}),
+      children: [...runs(b.runs, s.size), ...(right ? [new TextRun({ text: "\t", bold: false }), ...runs(right, b.kind === "org" || b.kind === "role" ? setting.body : s.size)] : [])],
+    });
+  });
 
+  const heading = style("heading");
+  const base = { font: FONT, color: template === "standard" ? "111111" : "000000" };
+  const list = (kind: "bullet" | "item") => {
+    const s = style(kind);
+    return {
+      reference: kind,
+      levels: [{ level: 0, format: LevelFormat.BULLET, text: spec.dot, alignment: AlignmentType.LEFT, style: { run: { font: FONT, size: halves(spec.dotSize), bold: false }, paragraph: { indent: { left: twips(s.x - spec.left), hanging: twips(s.x - s.dot!) } } } }],
+    };
+  };
   const document = new Document({
-    creator: cv.fullName || "CV",
-    lastModifiedBy: cv.fullName || "CV",
-    title: cv.fullName ? `${cv.fullName} CV` : "CV",
+    creator: name || "CV",
+    lastModifiedBy: name || "CV",
+    title: name ? `${name} CV` : "CV",
     styles: {
       default: {
-        document: { run: { font: FONT, size: 21 }, paragraph: { spacing: { line: 264 } } },
-        title: { run: { font: FONT, size: 36, bold: true }, paragraph: { spacing: { after: 40 } } },
+        document: { run: { ...base, size: halves(setting.body) } },
+        title: { run: { ...base, size: halves(style("name").size), bold: true } },
         heading1: {
-          run: { font: FONT, size: 24, bold: true, color: "172B4D" },
-          paragraph: { spacing: { before: 240, after: 80 }, keepNext: true, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "172B4D", space: 2 } } },
+          run: { ...base, size: halves(heading.size), bold: true, color: color(spec.rule.color) },
+          paragraph: { keepNext: true, border: { bottom: { style: BorderStyle.SINGLE, size: Math.round(spec.rule.width * 8), color: color(spec.rule.color), space: RULE_SPACE } } },
         },
-        heading2: { run: { font: FONT, size: 21, bold: true }, paragraph: { spacing: { before: 100 }, keepNext: true } },
+        heading2: { run: { ...base, size: halves(style("org").size), bold: true } },
       },
+      paragraphStyles: [{ id: "CvRole", name: "Role", basedOn: "Normal", next: "Normal", quickFormat: true, run: { ...base, size: halves(style("role").size) } }],
     },
-    numbering: {
-      config: [{ reference: "bullets", levels: [{ level: 0, format: LevelFormat.BULLET, text: "•", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 340, hanging: 227 } } } }] }],
-    },
-    sections: [{ properties: { page: { size: PAGE, margin: { top: 1020, bottom: 1020, left: SIDE, right: SIDE } } }, children }],
+    numbering: { config: [list("bullet"), list("item")] },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: twips(A4.width), height: twips(A4.height) },
+            // The bottom has a little to spare, because Word and others place letters slightly differently.
+            margin: { top: twips(spec.firstBaseline - style("name").pitch + DESCENT * style("name").size), bottom: twips(A4.height - spec.lastBaseline - 10), left: twips(spec.left), right: twips(A4.width - spec.right), header: 0, footer: 0 },
+          },
+        },
+        children: paragraphs,
+      },
+    ],
   });
   return new Uint8Array(await Packer.toBuffer(document));
 }

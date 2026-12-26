@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { fileSize, fileType, jobLabel } from "@/lib/cv/labels";
-import { printedLines } from "@/lib/cv/content";
+import { fitCv, printedLines } from "@/lib/cv/page";
 import { blocks, checkTruth } from "@/lib/cv/truth";
 import { formatDate, todayIn } from "@/lib/dates";
+import { CV_TEMPLATE_LABELS } from "@/lib/domain/preparation";
 import { storageConfigured } from "@/lib/storage";
 import { plural } from "@/lib/utils";
 import { listJobChoices, listVersions, toTruthJob } from "@/server/cv/queries";
@@ -39,7 +40,7 @@ export default async function CvPage({ searchParams }: { searchParams: Promise<{
     if (printedLines(v.content).length === 0) return { ...v, state: "empty" as const, problems: 0 };
     const truthJob = v.jobId ? toTruthJob({ title: v.jobTitle, company: v.jobCompany, description: v.jobDescription ?? "", requirements: v.jobRequirements }) : null;
     const problems = blocks(checkTruth({ content: v.content, facts, job: truthJob, today })).length;
-    return { ...v, state: problems ? ("blocked" as const) : ("ready" as const), problems };
+    return { ...v, state: problems ? ("blocked" as const) : fitCv(v.content, v.template).over ? ("long" as const) : ("ready" as const), problems };
   });
   const preselected = typeof job === "string" ? jobs.find((j) => j.id === job) : undefined;
 
@@ -59,6 +60,7 @@ export default async function CvPage({ searchParams }: { searchParams: Promise<{
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-semibold break-words">{v.name}</span>
                   <span className="text-sm break-words text-text-muted">
+                    {v.content && `${CV_TEMPLATE_LABELS[v.template]}. `}
                     {v.jobId ? `For ${jobLabel({ title: v.jobTitle, company: v.jobCompany })}` : "Not tied to a job"}
                     {v.usedBy.length > 0 && `. Used for ${v.usedBy.slice(0, 3).join(", ")}${v.usedBy.length > 3 ? ` and ${v.usedBy.length - 3} more` : ""}`}
                   </span>
@@ -67,6 +69,7 @@ export default async function CvPage({ searchParams }: { searchParams: Promise<{
                   {v.isSample && <SampleBadge />}
                   {v.state === "ready" && <Badge tone="success">Ready to export</Badge>}
                   {v.state === "blocked" && <Badge tone="danger">{v.problems} to fix</Badge>}
+                  {v.state === "long" && <Badge tone="warning">Too long for its template</Badge>}
                   {v.state === "empty" && <Badge>Empty</Badge>}
                   {v.state === "file" && <Badge>{v.fileName ? "Uploaded file" : "File deleted"}</Badge>}
                   <span>Changed {formatDate(todayIn(user.profile.timeZone, v.updatedAt))}</span>

@@ -8,7 +8,7 @@ import { editDocument, suggestFacts } from "@/server/cv/core";
 import { deleteDocument, getOwnedDocument, listDocuments, readDocument, storeDocument } from "@/server/documents/core";
 import { deleteResponse, downloadResponse, uploadResponse } from "@/server/documents/http";
 import { attachment, cleanFileName, detectType } from "@/server/documents/inspect";
-import { renderPdf } from "@/server/cv/export-pdf";
+import { renderCv } from "@/server/cv/export";
 import { createTestUser, describeDb } from "./helpers";
 
 const docx = async (...lines: string[]) => new Uint8Array(await Packer.toBuffer(new Document({ sections: [{ children: lines.map((l) => (l.startsWith("* ") ? new Paragraph({ text: l.slice(2), bullet: { level: 0 } }) : new Paragraph(l))) }] })));
@@ -115,7 +115,7 @@ describe("deciding the type", () => {
   });
 
   it("reads a PDF's text and pages, and keeps one it cannot read", async () => {
-    const pdf = await renderPdf({ fullName: "Ayu Lestari", contactLine: "", summary: { text: "", factIds: [] }, sections: [{ id: "s", title: "Experience", entries: [{ id: "e", heading: "Intern", organization: "PT A", dates: "Jun 2025 – Aug 2025", factIds: [], bullets: [] }] }] });
+    const { bytes: pdf } = await renderCv({ fullName: "Ayu Lestari", contactLine: "", summary: { text: "", factIds: [] }, sections: [{ id: "s", title: "Experience", entries: [{ id: "e", heading: "Intern", organization: "PT A", dates: "Jun 2025 – Aug 2025", factIds: [], bullets: [] }] }] }, "pdf");
     const good = await storeDocument(owner.id, { fileName: "a.pdf", bytes: pdf });
     const row = await getOwnedDocument(owner.id, good.id);
     expect(row).toMatchObject({ pageCount: 1, extractionError: null });

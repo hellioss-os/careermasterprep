@@ -1,7 +1,7 @@
 import type { FactInput } from "@/lib/ai/types";
 import type { CvBullet, CvContent, CvEntry } from "@/lib/domain/cv";
-import { dateRange, isUnfinished, recency } from "./dates";
-import { isBlankEntry, suggestStudyDates } from "./truth";
+import { dateRange, isUnfinishedStudy, recency } from "./dates";
+import { suggestStudyDates } from "./truth";
 
 export const LIMITS = { sections: 10, entries: 20, bullets: 12, bulletText: 500, factsPerLine: 6 } as const;
 export const newId = () => crypto.randomUUID().slice(0, 13);
@@ -11,6 +11,8 @@ export const cleanLine = (s: string) =>
   s
     .replace(/\p{Cs}/gu, "")
     .replace(/\s+/g, " ")
+    // Looks the same, and unlike this one the plain hyphen is in every font.
+    .replaceAll("\u2011", "-")
     .replace(/[\p{Cc}\u200B\u2060\uFEFF\uFFFE\uFFFF]/gu, "")
     .normalize("NFC")
     .trim();
@@ -28,6 +30,8 @@ export function cleanContent(content: CvContent): CvContent {
         heading: cleanLine(e.heading),
         organization: cleanLine(e.organization),
         dates: cleanLine(e.dates),
+        ...(e.place === undefined ? {} : { place: cleanLine(e.place) }),
+        ...(e.url === undefined ? {} : { url: cleanLine(e.url) }),
         bullets: e.bullets.map((b) => ({ ...b, text: cleanLine(b.text) })),
       })),
     })),
@@ -59,30 +63,6 @@ export function filterFactLinks(c: CvContent, keep: (id: string) => boolean): Cv
   };
 }
 
-/** What will be printed: empty lines, entries and sections left out. */
-export function printable(c: CvContent): CvContent {
-  return {
-    ...c,
-    sections: c.sections
-      .map((s) => ({
-        ...s,
-        entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.filter((b) => b.text.trim()) })).filter((e) => !isBlankEntry(e) || e.bullets.length > 0),
-      }))
-      .filter((s) => s.entries.length > 0),
-  };
-}
-
-/** Every piece of text the exported file must contain, in order. */
-export function printedLines(c: CvContent): string[] {
-  const p = printable(c);
-  return [
-    p.fullName,
-    p.contactLine,
-    p.summary.text,
-    ...p.sections.flatMap((s) => [s.title, ...s.entries.flatMap((e) => [e.heading, e.dates, e.organization, ...e.bullets.map((b) => b.text)])]),
-  ].filter((l) => l.trim());
-}
-
 function toBullets(detail: string): string[] {
   const lines = detail.split(/\n+/).map((l) => cleanLine(l.replace(/^\s*(?:[•●▪◦‣*–—-]|o(?=\s))\s+/u, "")));
   return lines
@@ -94,7 +74,7 @@ function toBullets(detail: string): string[] {
 
 /** One CV entry made only of what the fact says. */
 export function entryFromFact(fact: FactInput, today: string): CvEntry {
-  const study = (fact.kind === "education" || fact.kind === "certification") && isUnfinished(fact.endDate, today);
+  const study = isUnfinishedStudy(fact, today);
   return {
     id: newId(),
     heading: cleanLine(fact.title).slice(0, 200),

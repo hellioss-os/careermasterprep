@@ -1,7 +1,8 @@
 import type { FactInput } from "@/lib/ai/types";
 import type { CvContent, CvEntry, TruthIssue } from "@/lib/domain/cv";
-import { EXPECTED, isUnfinished, mayBeUnfinished, sameDates } from "./dates";
+import { EXPECTED, isUnfinished, isUnfinishedStudy, mayBeUnfinished, sameDates } from "./dates";
 import { numbersIn, numbersNotIn } from "./numbers";
+import { plainText } from "./text";
 import { hasWord, isSkillWord, knowsSkill, levelsIn, skillsIn, splitSkills } from "./skills";
 
 export type TruthJob = { title: string | null; company: string | null; description: string; skills?: string[] };
@@ -24,7 +25,7 @@ const factText = (f: FactInput) => [f.title, f.organization, f.startDate, f.endD
 const quoteList = (items: string[]) => [...new Set(items)].map((i) => `“${i}”`).join(", ");
 
 export const SKILLS_HEADING = /\b(?:skills?|tools|languages?|keahlian|keterampilan|kemampuan|bahasa)\b/i;
-const STUDY_HEADING = /\b(?:education|academic|studies|pendidikan|akademik)\b/i;
+export const STUDY_HEADING = /\b(?:education|academic|studies|pendidikan|akademik)\b/i;
 
 const DEGREES: [string, RegExp][] = [
   ["a doctorate", /(?<!\p{L})(?:ph\.?d|doctorate|doctoral|doktor|s3)(?!\p{L})/iu],
@@ -89,6 +90,13 @@ function copiedRun(text: string, job: TruthJob, sources: string): string | null 
   return best;
 }
 
+/** The same content without the bold markers, which are not words. */
+export const unmarked = (c: CvContent): CvContent => ({
+  ...c,
+  summary: { ...c.summary, text: plainText(c.summary.text) },
+  sections: c.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.map((b) => ({ ...b, text: plainText(b.text) })) })) })),
+});
+
 /** True for a claim with nothing in it. Such lines are not checked and not exported. */
 export const isBlankEntry = (e: CvEntry) => !e.heading.trim() && !e.organization.trim() && !e.dates.trim();
 
@@ -96,7 +104,8 @@ export const isBlankEntry = (e: CvEntry) => !e.heading.trim() && !e.organization
  * Checks every line of a CV against the confirmed facts it cites. Blocks stop export; warnings ask the
  * person to look again. Follows docs/REUSE_AUDIT.md section 2.3.
  */
-export function checkTruth({ content, facts, job, today }: TruthInput): TruthIssue[] {
+export function checkTruth({ content: marked, facts, job, today }: TruthInput): TruthIssue[] {
+  const content = unmarked(marked);
   const issues: TruthIssue[] = [];
   const byId = new Map(facts.map((f) => [f.id, f]));
   const everything = facts.map(factText).join("\n");
@@ -146,7 +155,7 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
       const honours = (text.match(HONOURS) ?? []).filter((h) => !normal(source).includes(normal(h)));
       if (honours.length) add("block", "identity_mismatch", targetId, `${quoteList(honours)} is not in the linked fact. Remove it, or add it to the fact if it is true.`);
 
-      const unfinished = [...cited, ...context.entryFacts].find((f) => (f.kind === "education" || f.kind === "certification") && isUnfinished(f.endDate, today));
+      const unfinished = [...cited, ...context.entryFacts].find((f) => isUnfinishedStudy(f, today));
       if (unfinished && FINISHED.test(text) && !EXPECTED.test(text)) {
         add("block", "unfinished_not_marked", targetId, `This reads as if “${unfinished.title}” is finished. Add “Expected” with the date, or “In progress”.`);
       }
@@ -205,6 +214,8 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
     say(best.heading, flipped ? "organisation" : "title", entry.heading, flipped ? f.organization : f.title);
     say(best.organization, flipped ? "title" : "organisation", entry.organization, flipped ? f.title : f.organization);
     say(best.dates, "date", entry.dates, [f.startDate, f.endDate].filter(Boolean).join(" – "));
+    const place = normal(entry.place ?? "");
+    if (place && !cited.some((c) => ` ${normal(factText(c))} `.includes(` ${place} `))) add("warn", "identity_mismatch", entry.id, `The place “${entry.place!.trim()}” is not in the linked fact. Check that it is right.`);
     if (wrong.length) add("block", "identity_mismatch", entry.id, `${wrong.join(" ")} Make them match, or correct the fact first.`);
   };
 
@@ -226,7 +237,7 @@ export function checkTruth({ content, facts, job, today }: TruthInput): TruthIss
         const cited = cite(entry.id, entry.factIds);
         if (cited) {
           checkIdentity(entry, cited);
-          const study = cited.find((f) => (f.kind === "education" || f.kind === "certification") && isUnfinished(f.endDate, today));
+          const study = cited.find((f) => isUnfinishedStudy(f, today));
           const marked = EXPECTED.test([entry.heading, entry.organization, entry.dates].join(" "));
           if (study && !marked) {
             add("block", "unfinished_not_marked", entry.id, `“${study.title}” is not finished. Write “Expected” before the end date, or “In progress”, for example “${suggestStudyDates(study)}”.`);

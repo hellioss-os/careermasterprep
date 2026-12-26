@@ -1,7 +1,22 @@
 import "server-only";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { cvVersions, db } from "@/db";
+import { runAI } from "@/lib/ai";
+import { fitCv, printedLines, unprintable } from "@/lib/cv/page";
+import { emphasise, tailor } from "@/lib/cv/tailor";
+import { allBullets, replaceBullet, reviewEdits } from "@/lib/cv/suggestions";
+import { scorerFor } from "@/lib/cv/relevance";
+import { plainText } from "@/lib/cv/text";
+import { blocks, checkTruth, type TruthJob } from "@/lib/cv/truth";
+import { todayIn } from "@/lib/dates";
+import type { CvContent, TruthIssue } from "@/lib/domain/cv";
 import type { CvTemplate } from "@/lib/domain/preparation";
-import type { TruthIssue } from "@/lib/domain/cv";
-import { createVersion, type CvUser } from "./core";
+import { UserError } from "@/lib/errors";
+import { jobLabel } from "@/lib/cv/labels";
+import { plural } from "@/lib/utils";
+import { listConfirmedFacts } from "@/server/facts/queries";
+import { insertVersion, type CvUser } from "./core";
+import { toFactInput, truthJob } from "./queries";
 
 export type TailoredCv = {
   cvVersionId: string;
@@ -13,8 +28,52 @@ export type TailoredCv = {
   engine: "rules" | "ai";
 };
 
-/** Makes one CV version for one job from confirmed facts only. The signature is frozen; the CV worker owns the body. */
+type FactRow = Awaited<ReturnType<typeof listConfirmedFacts>>[number];
+
+/** The person's own latest CV, for contact details, places, links and a summary. */
+async function latestContent(userId: string): Promise<CvContent | null> {
+  const [row] = await db()
+    .select({ content: cvVersions.content })
+    .from(cvVersions)
+    .where(and(eq(cvVersions.userId, userId), eq(cvVersions.isSample, false), isNotNull(cvVersions.content)))
+    .orderBy(desc(cvVersions.updatedAt))
+    .limit(1);
+  return row?.content ?? null;
+}
+
+/** Better wording from AI for lines already chosen. Null when AI is not set up, fails, or offers nothing that passes. */
+async function reword(user: CvUser, content: CvContent, facts: FactRow[], job: TruthJob, template: CvTemplate, today: string): Promise<CvContent | null> {
+  const lines = allBullets(content).filter((b) => b.factIds.length > 0);
+  if (!lines.length) return null;
+  const cited = new Set(lines.flatMap((b) => b.factIds));
+  const result = await runAI(user.id, "suggest_cv_edits", (ai) =>
+    ai.suggestCvEdits({ bullets: lines.map((b) => ({ ...b, text: plainText(b.text) })), facts: facts.filter((f) => cited.has(f.id)).map(toFactInput), jobDescription: job.description.slice(0, 20_000) }),
+  );
+  if (result.status !== "ok") return null;
+  const { suggestions } = reviewEdits(result.data.edits, { content, facts, job, today });
+  const scorer = scorerFor(job);
+  let next = content;
+  // Nobody has looked at these yet, so one that would need a second look is left out as well.
+  for (const s of suggestions.filter((s) => s.warnings.length === 0)) {
+    const tried = replaceBullet(next, s.bulletId, { text: emphasise(s.after, scorer), factIds: s.factIds });
+    if (!fitCv(tried, template).over) next = tried;
+  }
+  if (next === content || blocks(checkTruth({ content: next, facts, job, today })).length > blocks(checkTruth({ content, facts, job, today })).length) return null;
+  return next;
+}
+
+/** Makes one CV version for one job from confirmed facts only. */
 export async function createTailoredCv(user: CvUser, input: { jobId: string; name: string; template: CvTemplate }): Promise<TailoredCv> {
-  const cvVersionId = await createVersion(user, { start: "facts", name: input.name, jobId: input.jobId, sourceId: null });
-  return { cvVersionId, issues: [], pageCount: null, engine: "rules" };
+  const [facts, job, previous] = await Promise.all([listConfirmedFacts(user.id), truthJob(user.id, input.jobId), latestContent(user.id)]);
+  if (!job) throw new UserError("That job no longer exists.");
+  if (facts.length === 0) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page first.");
+  const today = todayIn(user.timeZone);
+  const { content: chosen, leftOut } = tailor({ person: { fullName: user.fullName, contactLine: user.email }, facts, job, template: input.template, today, previous });
+
+  const reworded = await reword(user, chosen, facts, job, input.template, today);
+  const content = reworded ?? chosen;
+  const reason = `Tailored for ${jobLabel(job)}${leftOut.length ? `, with ${plural(leftOut.length, "line or entry", "lines or entries")} left out` : ""}${reworded ? ". AI reworded some lines" : ""}`;
+  const cvVersionId = await insertVersion({ userId: user.id, name: input.name, jobId: input.jobId, content, template: input.template }, reason.slice(0, 500));
+  const printable = unprintable(printedLines(content, input.template).join("")).length === 0;
+  return { cvVersionId, issues: checkTruth({ content, facts, job, today }), pageCount: printable ? fitCv(content, input.template).pages.length : null, engine: reworded ? "ai" : "rules" };
 }

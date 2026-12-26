@@ -40,7 +40,7 @@ export function ExportPanel({ id, reason }: { id: string; reason: string | null 
   return (
     <Exhibit title="Export">
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-text-muted">{reason ?? "One column with real text, so both Word and applicant systems can read it."}</p>
+        <p className="text-sm text-text-muted">{reason ?? "One column with real text, so both Word and applicant systems can read it. The Word file has the same layout and can be edited."}</p>
         <div className="flex flex-wrap gap-2">
           {(["pdf", "docx"] as const).map((format) => (
             <Button key={format} variant="secondary" disabled={reason !== null || busy !== null} aria-busy={busy === format || undefined} onClick={() => get(format)}>

@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { printedLines } from "@/lib/cv/content";
+import { printedLines } from "@/lib/cv/page";
 import type { CvContent } from "@/lib/domain/cv";
 import { lostLines, renderCv } from "@/server/cv/export";
 import { docxText, pdfText } from "@/server/documents/extract";
