@@ -1,7 +1,6 @@
 import { graduateRoute } from "@/content/mobility";
 import type { FactInput } from "@/lib/ai/types";
 import type { RecommendationGroup } from "@/lib/domain/discovery";
-import type { JobRequirements } from "@/lib/domain/fit";
 import type { Evidence, Sponsorship } from "@/lib/domain/mobility";
 import type { Language, WorkAuthorization } from "@/lib/domain/profile";
 import { degreesIn, languageName } from "@/lib/jobs/requirements";
@@ -9,8 +8,9 @@ import { SKILLS } from "@/lib/jobs/skills";
 import { normalise, windowAround } from "@/lib/jobs/text";
 import { countriesFromText, countryLabel, declaredCode, inCountry } from "./countries";
 import { careerStage, familiesOf, yearsAsked } from "./select";
-import { ALSO_ASKS_RIGHTS, rightsRule } from "./sponsorship";
-import type { Sector } from "./types";
+import { COVERED_LANGUAGES } from "./rights";
+import { ALSO_ASKS_RIGHTS, rightsEvidence, UNREAD } from "./sponsorship";
+import type { Sector, StoredRequirements } from "./types";
 
 /* Puts one vacancy in a group for one person, with the reasons, using only what the person declared or confirmed. */
 
@@ -33,7 +33,7 @@ export type RankedPosting = {
   countries: string[];
   sector: Sector | null;
   sponsorship: Sponsorship;
-  requirements: Omit<JobRequirements, "skills"> | null;
+  requirements: Omit<StoredRequirements, "skills"> | null;
   /** Names of the skills the vacancy asks for, from the list the app knows. */
   skills: string[];
 };
@@ -70,6 +70,13 @@ function graduationWindow(requirements: RankedPosting["requirements"]) {
 /** Entry-level posts often ask for a year or two, and count internships. More than that rules a person out. */
 const YEARS_WITHIN_REACH = 2;
 
+/** Silence can only be stated about a text the rules can read. */
+function silence(language: string | null | undefined): string {
+  if (language === null) return "The app could not tell what language the vacancy is in, so read it for anything about sponsorship.";
+  if (language && !COVERED_LANGUAGES.includes(language)) return `The vacancy is written in ${language}, which the app cannot check for sponsorship. Read it or ask the employer.`;
+  return "The vacancy does not say whether it sponsors. Ask the employer.";
+}
+
 function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" | "sponsorship" | "reasons"> {
   const { countries } = p;
   const declared = new Map(
@@ -84,7 +91,9 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   const lacking = countries.length > 0 && countries.every((c) => may(c) === false);
   const undeclared = countries.filter((c) => may(c) === null);
   let sponsorship = p.sponsorship;
-  const rule = rightsRule(sponsorship);
+  const rights = rightsEvidence(sponsorship);
+  const rule = rights?.rule;
+  const asked = rights ? quoted(rights.evidence.excerpt) : "";
   const words = sponsorship.evidence[0]?.excerpt ?? "";
 
   const no: string[] = [];
@@ -101,11 +110,11 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
     const member = countries.some((c) => declared.get(c) === "citizen_or_pr");
     const known = countries.length > 0 && countries.every((c) => declared.has(c));
     const otherCitizen = rule === "citizens" && person.nationality !== null && countries.length > 0 && !countries.includes(person.nationality);
-    if (!member && (known || otherCitizen)) no.push(`It is only for ${who}, and you have not declared that you are one. The vacancy says: ${quoted(words)}`);
+    if (!member && (known || otherCitizen)) no.push(`It is only for ${who}, and you have not declared that you are one. The vacancy says: ${asked}`);
   }
 
   // A graduate visa gives a right to work of its own, so it can matter where a right to work is asked for.
-  const route = rule === "citizens" || rule === "citizens_or_pr" || sponsorship.status === "none" || sponsorship.status === "explicit" ? undefined : degreeCountries(person.facts).find((c) => countries.includes(c) && !may(c) && graduateRoute(c));
+  const route = (rule && rule !== "right_to_work") || sponsorship.status === "none" || sponsorship.status === "explicit" ? undefined : degreeCountries(person.facts).find((c) => countries.includes(c) && !may(c) && graduateRoute(c));
   const page = route && graduateRoute(route);
   if (route && page) {
     const evidence: Evidence = { claim: `${page.title} may apply to people with a degree from ${inCountry(route)}. ${page.description}`.slice(0, 300), excerpt: "", sourceName: page.publisher, sourceUrl: page.url, sourceDate: null, checkedOn: page.readOn, jurisdiction: route };
@@ -113,6 +122,7 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   }
   if (lacking && p.sponsorship.status === "none") no.push(`It does not sponsor, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${quoted(words)}`);
   if (lacking && rule === "right_to_work" && !route) no.push(`It asks for an existing right to work, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${quoted(words)}`);
+  if (lacking && rule === "clearance") no.push(`It asks for security clearance or years of residence, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${asked}`);
   if (no.length) return { group: "excluded", sponsorship, reasons: no };
 
   const notes: string[] = [];
@@ -122,7 +132,10 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
 
   if (open) {
     const reasons = [`You declared that you may work in ${places(countries, both)}.`];
-    if (rule === "citizens") reasons.push(`It is only for citizens, so check that you are one. The vacancy says: ${quoted(words)}`);
+    if (rule === "citizens") reasons.push(`It is only for citizens, so check that you are one. The vacancy says: ${asked}`);
+    if (rule === "clearance") reasons.push(`It asks for security clearance or years of residence. The vacancy says: ${asked}`);
+    const unread = sponsorship.evidence.find((e) => e.claim === UNREAD);
+    if (unread) reasons.push(`${unread.claim} It says: ${quoted(unread.excerpt)}`);
     return { group: "open_to_you", sponsorship, reasons: [...reasons, ...notes] };
   }
   if (sponsorship.status === "explicit") {
@@ -136,8 +149,13 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   else if (sponsorship.status === "possible") reasons.push(sponsorship.evidence.at(-1)!.claim);
   else if (sponsorship.status === "none") reasons.push(`It does not sponsor. The vacancy says: ${quoted(words)}`);
   else if (sponsorship.status === "authorization_required") reasons.push(`${sponsorship.evidence[0]!.claim} The vacancy says: ${quoted(words)}`);
-  else if (words) reasons.push(`The vacancy mentions sponsorship but settles nothing: ${quoted(words)}`);
-  else reasons.push("The vacancy does not say whether it sponsors. Ask the employer.");
+  else if (words) reasons.push(`${sponsorship.evidence[0]!.claim} It says: ${quoted(words)}`);
+  else reasons.push(silence(p.requirements?.writtenIn));
+  // The register speaks for the employer and not for a line in the vacancy, so both are shown.
+  if ((route && page) || sponsorship.status === "possible") {
+    const line = sponsorship.evidence.find((e) => e.claim === UNREAD);
+    if (line) reasons.push(`${line.claim} It says: ${quoted(line.excerpt)}`);
+  }
   if (undeclared.length) reasons.push(`You have not said whether you may work in ${places(undeclared)}. Add it to your profile.`);
   return { group: "unverified", sponsorship, reasons: [...reasons, ...notes] };
 }

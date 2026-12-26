@@ -1,16 +1,16 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { BOARDS } from "@/content/sources/boards";
 import { db, postings, sourceChecks } from "@/db";
 import type { CurrentUser } from "@/lib/auth/user";
-import { todayIn } from "@/lib/dates";
+import { daysBetween, todayIn } from "@/lib/dates";
 import { countriesOf } from "@/lib/discovery/countries";
-import { nextRefreshAt } from "@/lib/discovery/page";
+import { nextRefreshAt, REFRESH_PAUSE_MINUTES } from "@/lib/discovery/page";
 import { findRegisterFile, parseRegister, registerKey } from "@/lib/discovery/register";
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
 import { readSponsorship, withRegister, type Register } from "@/lib/discovery/sponsorship";
-import type { Board, FeedPosting } from "@/lib/discovery/types";
-import { withWrittenLanguage } from "@/lib/discovery/written-language";
+import type { Board, FeedPosting, StoredRequirements } from "@/lib/discovery/types";
+import { textLanguage, withWrittenLanguage } from "@/lib/discovery/written-language";
 import type { Sponsorship } from "@/lib/domain/mobility";
 import { UserError } from "@/lib/errors";
 import { roleKey } from "@/lib/jobs/links";
@@ -22,6 +22,9 @@ const MAX_DESCRIPTION = 20_000;
 const ROWS_PER_WRITE = 25;
 /** Not worth starting another board with less than this left. */
 const LEAST_MS = 5000;
+/** Texts that take a request of their own are read again after this long, a few at a time. */
+const REREAD_DAYS = 7;
+const REREADS_PER_BOARD = 20;
 const REGISTER_PAGE = "https://www.gov.uk/government/publications/register-of-licensed-sponsors-workers";
 
 export type BoardReport = { adapter: string; board: string; ok: boolean; problem: string | null; listed: number; stored: number; closed: number; /** False when time ran out part way. It is then first in line next time. */ finished: boolean };
@@ -52,7 +55,7 @@ function registerLoader(boards: Board[], options: ReaderOptions) {
   return { get: () => (loaded ??= load()), peek: () => loaded ?? Promise.resolve(null) };
 }
 
-type Stored = { id: string; externalId: string; description: string; sponsorship: Sponsorship };
+type Stored = { externalId: string; description: string; sponsorship: Sponsorship; /** The day its text was read. */ readOn: string };
 type Row = typeof postings.$inferInsert;
 
 async function refreshBoard(board: Board, reader: Reader, getRegister: () => Promise<Register | null>): Promise<BoardReport> {
@@ -68,12 +71,16 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   };
 
   const feed = await readBoard(board, reader);
-  if (!feed.ok) return fail(feed.problem);
+  if (!feed.ok) {
+    // It was this run that ran out of time, so nothing is known about the board and nothing is written.
+    if (reader.timeLeft() < 1000) return { ...report, ok: false, problem: feed.problem, finished: false };
+    return fail(feed.problem);
+  }
   const now = new Date();
   const today = todayIn("UTC", now);
   report.listed = feed.postings.length;
   const stored = new Map(
-    (await db().select({ id: postings.id, externalId: postings.externalId, description: postings.description, sponsorship: postings.sponsorship }).from(postings).where(where)).map((r): [string, Stored] => [r.externalId, r]),
+    (await db().select({ externalId: postings.externalId, description: postings.description, sponsorship: postings.sponsorship, readOn: sql<string>`coalesce(${postings.requirements}->>'readOn', ${postings.firstSeenAt}::date::text)` }).from(postings).where(where)).map((r): [string, Stored] => [r.externalId, r]),
   );
 
   const rows: Row[] = [];
@@ -81,31 +88,39 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   /** Still listed but not read this time. They must be neither stored nor dropped. */
   const unread = new Set<string>();
   let misses = 0;
+  let rereads = 0;
   for (const posting of feed.postings) {
     const countries = countriesOf(posting.places);
     if (kept.has(posting.externalId) || !looksRelevant({ ...posting, countries })) continue;
-    let description = posting.description;
-    if (description === null) {
-      description = stored.get(posting.externalId)?.description ?? null;
-      const describe = adapters[board.adapter].describe;
-      if (description === null && describe) {
-        if (reader.timeLeft() < LEAST_MS) report.finished = false;
-        if (!report.finished || misses >= 3) {
-          unread.add(posting.externalId);
-          continue;
-        }
+    const before = stored.get(posting.externalId);
+    let text = { description: posting.description ?? "", readOn: today };
+    const describe = adapters[board.adapter].describe;
+    if (posting.description === null && describe) {
+      const known = before?.description ? { description: before.description, readOn: before.readOn } : null;
+      const due = !known || (daysBetween(known.readOn, today) >= REREAD_DAYS && rereads < REREADS_PER_BOARD);
+      let answered = false;
+      let fresh = "";
+      if (due && misses < 3 && reader.timeLeft() >= LEAST_MS) {
+        if (known) rereads++;
         try {
-          description = await describe(board, posting, reader);
+          fresh = await describe(board, posting, reader);
+          answered = true;
           misses = 0;
         } catch (error) {
           if (!(error instanceof SourceProblem)) throw error;
-          misses++;
-          unread.add(posting.externalId);
-          continue;
+          if (!error.gone) misses++;
         }
+      } else if (!known && reader.timeLeft() < LEAST_MS) report.finished = false;
+      // A page that is gone or blank says nothing about the vacancy. What was read before stays, with its own date.
+      if (!fresh && !known) {
+        if (!answered) unread.add(posting.externalId);
+        continue;
       }
+      if (!fresh) text = known!;
+      else text.description = fresh;
     }
-    const row = await toRow(board, posting, description ?? "", countries, stored.get(posting.externalId), getRegister, now, today);
+    if (!text.description) continue;
+    const row = await toRow(board, posting, text, countries, before, getRegister, now, today);
     if (!row) continue;
     kept.add(posting.externalId);
     rows.push(row);
@@ -139,18 +154,24 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   report.stored = rows.length;
 
   const listed = new Set(feed.postings.map((p) => p.externalId));
-  const gone = [...stored.keys()].filter((id) => !listed.has(id));
-  if (gone.length && feed.covers !== null) {
+  const close = async (ids: string[], more?: SQL) => {
+    if (!ids.length) return 0;
     const closed = await db()
       .update(postings)
       .set({ closedAt: now })
-      .where(and(where, inArray(postings.externalId, gone), sql`${postings.closedAt} is null`, feed.covers === "all" ? undefined : sql`${postings.postedOn} > ${feed.covers}`))
+      .where(and(where, inArray(postings.externalId, ids), isNull(postings.closedAt), more))
       .returning({ id: postings.id });
-    report.closed = closed.length;
+    return closed.length;
+  };
+  if (feed.covers !== null) {
+    report.closed = await close(
+      [...stored.keys()].filter((id) => !listed.has(id)),
+      feed.covers === "all" ? undefined : sql`${postings.postedOn} > ${feed.covers}`,
+    );
   }
-  // Still open, but no longer something this app keeps: it was retitled, or the selection rules changed.
-  const unwanted = [...stored.keys()].filter((id) => listed.has(id) && !kept.has(id) && !unread.has(id));
-  if (unwanted.length) await db().delete(postings).where(and(where, inArray(postings.externalId, unwanted)));
+  // Still listed by the employer, but retitled or no longer what this app keeps. The row stays, because people may have
+  // saved or dismissed it, and it opens again if it fits again.
+  report.closed += await close([...stored.keys()].filter((id) => listed.has(id) && !kept.has(id) && !unread.has(id)));
 
   if (misses >= 3) return fail("The list was read, but the source stopped answering for single vacancies.");
   if (report.finished) {
@@ -163,11 +184,11 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   return report;
 }
 
-async function toRow(board: Board, posting: FeedPosting, description: string, countries: string[], before: Stored | undefined, getRegister: () => Promise<Register | null>, now: Date, today: string): Promise<Row | null> {
+async function toRow(board: Board, posting: FeedPosting, { description, readOn }: { description: string; readOn: string }, countries: string[], before: Stored | undefined, getRegister: () => Promise<Register | null>, now: Date, today: string): Promise<Row | null> {
   const requirements = toStored(findRequirements(description));
   if (careerStage(posting.title, yearsAsked(requirements)) === "senior") return null;
   const company = posting.company ?? board.company;
-  let sponsorship = readSponsorship(description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: today, countries });
+  let sponsorship = readSponsorship(description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
   if (board.ukRegisterName && countries.includes("GB") && sponsorship.status === "unknown") {
     const register = await getRegister();
     // The register was out of reach today, so what it said last time stands, with its own dates.
@@ -175,6 +196,7 @@ async function toRow(board: Board, posting: FeedPosting, description: string, co
     const entry = register?.entries.find((e) => registerKey(e.name) === registerKey(board.ukRegisterName!)) ?? null;
     if (register) sponsorship = withRegister(sponsorship, entry, register, today, countries);
   }
+  const kept: StoredRequirements = { ...withWrittenLanguage(requirements, description), readOn, writtenIn: textLanguage(description) };
   const location = [...new Set(posting.places.map((p) => p.text.trim()).filter(Boolean))].join("; ").slice(0, 300) || null;
   return {
     adapter: board.adapter,
@@ -190,7 +212,7 @@ async function toRow(board: Board, posting: FeedPosting, description: string, co
     description: description.slice(0, MAX_DESCRIPTION),
     postedOn: posting.postedOn,
     sponsorship,
-    requirements: withWrittenLanguage(requirements, description),
+    requirements: kept,
     dedupeKey: (roleKey({ company, title: posting.title, location }) ?? keyOf(board)).slice(0, 500),
     lastSeenAt: now,
   };
@@ -237,10 +259,12 @@ export async function refreshSources({ boards = BOARDS, ...options }: RefreshOpt
 
 const ON_REQUEST_BOARDS = 4;
 const ON_REQUEST_MS = 25_000;
+/** A row of its own in the table of checks. It holds the time of the last request, so no board has to lend its date. */
+const REQUEST_LOCK = "(last request)";
 
 /** A person asks for new roles. Reads the few boards that were read longest ago, and at most once in ten minutes for everyone together. */
-export async function requestRefresh(_user: CurrentUser, options: Partial<RefreshOptions> = {}): Promise<{ checked: number; failed: number }> {
-  const order = await stalestFirst(options.boards ?? BOARDS);
+export async function requestRefresh(_user: CurrentUser, { boards = BOARDS, lock = REQUEST_LOCK, ...options }: Partial<RefreshOptions> & { lock?: string } = {}): Promise<{ checked: number; failed: number }> {
+  const order = await stalestFirst(boards);
   const newest = order.reduce<Date | null>((max, b) => (b.checkedAt && (!max || b.checkedAt > max) ? b.checkedAt : max), null);
   const tooEarly = (at: Date) => {
     const minutes = Math.max(1, Math.ceil((at.getTime() - Date.now()) / 60_000));
@@ -249,17 +273,21 @@ export async function requestRefresh(_user: CurrentUser, options: Partial<Refres
   const next = nextRefreshAt(newest);
   if (next) throw tooEarly(next);
 
-  const oldest = order.find((b) => b.checkedAt);
-  if (oldest?.checkedAt) {
-    // Two people pressing at once: the row changes for the first one only.
-    const claimed = await db()
-      .update(sourceChecks)
-      .set({ checkedAt: new Date() })
-      .where(and(eq(sourceChecks.adapter, oldest.board.adapter), eq(sourceChecks.board, oldest.board.board), sql`date_trunc('milliseconds', ${sourceChecks.checkedAt}) = date_trunc('milliseconds', ${oldest.checkedAt.toISOString()}::timestamptz)`))
-      .returning({ board: sourceChecks.board });
-    if (!claimed.length) throw tooEarly(nextRefreshAt(new Date())!);
-  }
-  const chosen = [...new Set([...(oldest ? [oldest] : []), ...order])].slice(0, ON_REQUEST_BOARDS).map((b) => b.board);
-  const report = await readInLanes(chosen, { until: Date.now() + ON_REQUEST_MS, ...options });
-  return { checked: report.boards.filter((b) => b.ok).length, failed: report.boards.filter((b) => !b.ok).length };
+  // Two people pressing at once: the row changes for the first one only.
+  const now = new Date();
+  const [claimed] = await db()
+    .insert(sourceChecks)
+    .values({ adapter: "greenhouse", board: lock, company: "", ok: true, checkedAt: now })
+    .onConflictDoUpdate({
+      target: [sourceChecks.adapter, sourceChecks.board],
+      set: { checkedAt: now },
+      setWhere: lte(sourceChecks.checkedAt, new Date(now.getTime() - REFRESH_PAUSE_MINUTES * 60_000)),
+    })
+    .returning({ board: sourceChecks.board });
+  if (!claimed) throw tooEarly(nextRefreshAt(now, now)!);
+
+  const chosen = order.slice(0, ON_REQUEST_BOARDS).map((b) => b.board);
+  const report = await readInLanes(chosen, { until: now.getTime() + ON_REQUEST_MS, ...options });
+  const read = report.boards.filter((b) => b.finished);
+  return { checked: read.filter((b) => b.ok).length, failed: read.filter((b) => !b.ok).length };
 }

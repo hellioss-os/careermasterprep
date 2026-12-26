@@ -5,8 +5,8 @@ import { db, dismissedPostings, jobs, postings, sourceChecks } from "@/db";
 import type { CurrentUser } from "@/lib/auth/user";
 import { PAGE_SIZE, PREVIEW } from "@/lib/discovery/page";
 import { GROUP_ORDER, rankPosting, type Seeker } from "@/lib/discovery/rank";
+import type { StoredRequirements } from "@/lib/discovery/types";
 import type { Recommendation, RecommendationFilters, RecommendationGroup, RecommendationPage, SourceStatus } from "@/lib/domain/discovery";
-import type { JobRequirements } from "@/lib/domain/fit";
 import { listConfirmedFacts } from "@/server/facts/queries";
 
 /** Some employers leave a posting up for years. It is still listed, but it comes last and says so. */
@@ -65,7 +65,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
         lastSeenAt: postings.lastSeenAt,
         sponsorship: postings.sponsorship,
         // The words behind each skill are most of this column and are not needed here.
-        requirements: sql<Omit<JobRequirements, "skills"> | null>`${postings.requirements} - 'skills'`,
+        requirements: sql<Omit<StoredRequirements, "skills"> | null>`${postings.requirements} - 'skills'`,
         skills: sql<string[] | null>`jsonb_path_query_array(${postings.requirements}, '$.skills[*].text')`,
       })
       .from(postings)

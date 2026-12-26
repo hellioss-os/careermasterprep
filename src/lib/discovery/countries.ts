@@ -133,6 +133,21 @@ export function countriesFromText(text: string): string[] {
   return [...new Set(places.flatMap(countriesInPlace))];
 }
 
+/**
+ * The markets a sentence names. For prose, where "(SC)" is a clearance and not South Carolina, so neither short codes
+ * nor cities count.
+ */
+export function marketsIn(sentence: string): string[] {
+  let rest = ` ${normalise(sentence)} `;
+  const found = new Set<string>();
+  for (const [name, code] of inside) {
+    if (!rest.includes(` ${name} `) || (name === "us" && !/\bUS\b/.test(sentence))) continue;
+    found.add(code);
+    rest = rest.replaceAll(` ${name} `, " ");
+  }
+  return [...found];
+}
+
 /** The feed's own country field first, then the location text. */
 export const countriesOf = (places: FeedPlace[]): string[] => [...new Set(places.flatMap((p) => toCountryCode(p.country) ?? countriesFromText(p.text)))];
 

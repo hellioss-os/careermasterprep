@@ -17,6 +17,22 @@ const COMMON: Record<string, string> = {
 };
 const SETS = Object.entries(COMMON).map(([name, words]) => [name, new Set(words.split(" "))] as const);
 
+/** Languages with a script of their own, told by their letters. Kana comes before Han, which Japanese uses too. */
+const SCRIPTS: [string, RegExp][] = [
+  ["Japanese", /[\p{sc=Hiragana}\p{sc=Katakana}]/gu],
+  ["Korean", /\p{sc=Hangul}/gu],
+  ["Chinese", /\p{sc=Han}/gu],
+  ["Thai", /\p{sc=Thai}/gu],
+  ["Arabic", /\p{sc=Arabic}/gu],
+];
+/** The main language, null when it cannot be told, undefined when there is too little text to ask. */
+export function textLanguage(text: string): string | null | undefined {
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  const script = SCRIPTS.find(([, letter]) => (text.match(letter)?.length ?? 0) > letters * 0.15);
+  if (script) return script[0];
+  return letters < 250 ? undefined : writtenIn(text);
+}
+
 /** The language most of the text is in, or null when it is short or mixed. */
 export function writtenIn(text: string): string | null {
   const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -28,7 +44,7 @@ export function writtenIn(text: string): string | null {
 
 /** A vacancy written in German asks for German, whether it says so or not. The words shown are its own first line. */
 export function withWrittenLanguage(requirements: JobRequirements, description: string): JobRequirements {
-  const language = writtenIn(description);
+  const language = textLanguage(description);
   if (!language || language === "English" || requirements.languages.some((l) => l.language === language && !l.text.endsWith("(preferred)"))) return requirements;
   const first = description.split("\n").find((l) => l.trim().length > 40) ?? description;
   return { ...requirements, languages: [...requirements.languages.slice(0, 9), { language, text: `Written in ${language}`, quote: windowAround(first.trim(), 0, 200) }] };

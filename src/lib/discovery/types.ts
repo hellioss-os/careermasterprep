@@ -1,4 +1,5 @@
 import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { JobRequirements } from "@/lib/domain/fit";
 import type { Market } from "@/lib/domain/mobility";
 
 export const SECTORS = ["consulting", "technology", "finance", "consumer goods", "marketing", "logistics", "energy", "engineering", "health", "research", "public"] as const;
@@ -49,3 +50,11 @@ export type FeedResult =
       covers: "all" | string | null;
     }
   | { ok: false; problem: string };
+
+/** Kept beside the requirements of a vacancy, because both come from reading its text. */
+export type StoredRequirements = JobRequirements & {
+  /** YYYY-MM-DD of the day the text itself was fetched, which can be earlier than the last look at the list. */
+  readOn?: string;
+  /** The main language of the text. Null when it could not be told. */
+  writtenIn?: string | null;
+};
