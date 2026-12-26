@@ -1,3 +1,5 @@
+import { todayIn } from "@/lib/dates";
+
 const MONTHS: Record<string, number> = {};
 [
   "jan january januari",
@@ -52,4 +54,21 @@ export function parseStatedDate(value: string): string | null {
     }
   }
   return found.size === 1 ? [...found][0]! : null;
+}
+
+const MOMENT = /^\s*(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?\s*$/i;
+
+/**
+ * The last day a posting is still open for someone in `timeZone`. Midnight ends the day before it. A time with
+ * an offset is one moment everywhere, so its date depends on where the person is.
+ */
+export function closingDay(value: string, timeZone: string): string | null {
+  const m = MOMENT.exec(value);
+  if (!m) return parseStatedDate(value);
+  const [, date, time, offset] = m;
+  const zone = offset && offset.length === 5 ? `${offset.slice(0, 3)}:${offset.slice(3)}` : offset;
+  const at = Date.parse(`${date}T${time}:00${zone ?? "Z"}`);
+  if (Number.isNaN(at)) return null;
+  const before = new Date(at - 1);
+  return zone ? todayIn(timeZone, before) : before.toISOString().slice(0, 10);
 }

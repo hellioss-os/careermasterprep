@@ -3,7 +3,7 @@ import type { FitGate } from "@/lib/domain/fit";
 import { LANGUAGE_LEVELS, type Language, type WorkAuthorization } from "@/lib/domain/profile";
 import type { FactInput } from "@/lib/ai/types";
 import { countriesNamed, countryName } from "./places";
-import { DEGREE_LABELS, DEGREES, deadlineQuote, degreesIn, gradeIn, languageName, type Requirements } from "./requirements";
+import { DEGREE_LABELS, DEGREES, deadlineQuote, degreesIn, gradeIn, languageName, OTHER_SCALE, type Requirements } from "./requirements";
 
 export type Applicant = {
   targetRoles: string[];
@@ -26,53 +26,67 @@ export const GATE_LABELS: Record<FitGate["key"], string> = {
   deadline: "Deadline",
 };
 
+const both = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const either = new Intl.ListFormat("en-GB", { type: "disjunction" });
 const silent = (key: FitGate["key"], what: string): FitGate => ({ key, verdict: "unverified", reason: `The posting does not mention ${what}. Check with the employer.`, jobQuote: "" });
 
-/** What the person declared for the countries this requirement is about. The app never fills this in for them. */
-function declaredFor(quote: string, job: JobFacts, person: Applicant) {
+const DECLARED: Record<WorkAuthorization["status"], string> = {
+  citizen_or_pr: "are a citizen or permanent resident",
+  permit_held: "hold a work permit",
+  needs_sponsorship: "need sponsorship",
+};
+
+/**
+ * What the person declared for the countries this requirement is about, and whether that is enough in all of
+ * them, in none, or only in some. The app never fills this in for them, and "some" is never a pass.
+ */
+function declaredFor(quote: string, job: JobFacts, person: Applicant, enough: (status: WorkAuthorization["status"]) => boolean) {
   const names = person.workAuthorizations.map((w) => w.country);
   const inQuote = countriesNamed(quote, names);
   const countries = inQuote.length ? inQuote : countriesNamed(job.location ?? "", names);
-  const statuses = person.workAuthorizations.filter((w) => countries.includes(countryName(w.country)));
-  return { countries, statuses };
+  const rows = countries.map((country) => ({ country, status: person.workAuthorizations.find((w) => countryName(w.country) === country)?.status }));
+  const known = rows.filter((r) => r.status);
+  const good = known.filter((r) => enough(r.status!)).length;
+  const met = known.length === 0 ? "unknown" : good === rows.length ? "all" : good === 0 && known.length === rows.length ? "none" : "some";
+  const mixed = `You declared that you ${both.format(known.map((r) => `${DECLARED[r.status!]} in ${r.country}`))}${known.length < rows.length ? `, and nothing for ${both.format(rows.filter((r) => !r.status).map((r) => r.country))}` : ""}. Ask which country this job counts in.`;
+  return { countries, met, mixed, status: known[0]?.status } as const;
 }
-/** "Fits" when any country works, since a post open in two countries needs only one. */
-const best = (statuses: WorkAuthorization[]) => (["citizen_or_pr", "permit_held", "needs_sponsorship"] as const).find((s) => statuses.some((w) => w.status === s));
 
 function workAuthorization(r: Requirements, job: JobFacts, person: Applicant): FitGate {
   const key = "work_authorization";
   const need = r.workAuthorization;
   if (!need) return silent(key, "who may work in this role");
   const jobQuote = need.quote;
-  const { countries, statuses } = declaredFor(need.quote, job, person);
+  const anyRight = need.rule === "right_to_work";
+  const { countries, met, mixed, status } = declaredFor(need.quote, job, person, (s) => (anyRight ? s !== "needs_sponsorship" : s === "citizen_or_pr"));
   if (!countries.length) return { key, verdict: "unverified", reason: "The posting limits who can apply but does not name the country. Check with the employer.", jobQuote };
-  const where = either.format(countries);
-  const status = best(statuses);
-  if (!status) return { key, verdict: "unverified", reason: `You have not said whether you may work in ${where}. Add it to your profile to check this.`, jobQuote };
-  if (need.rule === "right_to_work") {
-    if (status !== "needs_sponsorship") return { key, verdict: "pass", reason: `You declared that you may work in ${where}.`, jobQuote };
-    if (r.sponsorship?.offered) return { key, verdict: "flag", reason: `You need sponsorship in ${where}, and the posting also mentions sponsorship. Ask which applies.`, jobQuote };
-    return { key, verdict: need.preferred ? "flag" : "fail", reason: `You declared that you need sponsorship in ${where}.`, jobQuote };
-  }
-  if (status === "citizen_or_pr") {
+  const where = both.format(countries);
+  if (met === "unknown") return { key, verdict: "unverified", reason: `You have not said whether you may work in ${where}. Add it to your profile to check this.`, jobQuote };
+  if (met === "some") return { key, verdict: "flag", reason: mixed, jobQuote };
+  if (met === "all") {
+    if (anyRight) return { key, verdict: "pass", reason: `You declared that you may work in ${where}.`, jobQuote };
     if (need.rule === "citizens_or_pr") return { key, verdict: "pass", reason: `You declared that you are a citizen or permanent resident of ${where}.`, jobQuote };
     return { key, verdict: "flag", reason: `The posting names citizens. Your profile says citizen or permanent resident of ${where}, so check that you are a citizen.`, jobQuote };
   }
-  const reason = `You declared that you ${status === "permit_held" ? "hold a work permit" : "need sponsorship"} in ${where}, not that you are a citizen or permanent resident.`;
-  return { key, verdict: need.preferred ? "flag" : "fail", reason, jobQuote };
+  if (anyRight) {
+    if (r.sponsorship?.offered) return { key, verdict: "flag", reason: `You need sponsorship in ${where}, and the posting also mentions sponsorship. Ask which applies.`, jobQuote };
+    return { key, verdict: need.preferred ? "flag" : "fail", reason: `You declared that you need sponsorship in ${where}.`, jobQuote };
+  }
+  const held = countries.length === 1 ? `You declared that you ${DECLARED[status!]} in ${where}, not` : `You have not declared for ${where}`;
+  return { key, verdict: need.preferred ? "flag" : "fail", reason: `${held} that you are a citizen or permanent resident.`, jobQuote };
 }
 
 function sponsorship(r: Requirements, job: JobFacts, person: Applicant): FitGate {
   const key = "sponsorship";
   if (!r.sponsorship) return silent(key, "sponsorship");
-  const jobQuote = r.sponsorship.quote;
-  if (r.sponsorship.offered) return { key, verdict: "pass", reason: "The posting says sponsorship is possible.", jobQuote };
-  const { countries, statuses } = declaredFor(r.sponsorship.quote, job, person);
-  const where = countries.length ? either.format(countries) : "this country";
-  const status = best(statuses);
-  if (!status) return { key, verdict: "unverified", reason: `The posting offers no sponsorship, and you have not said whether you need it in ${where}. Add it to your profile.`, jobQuote };
-  return status === "needs_sponsorship"
+  const { quote: jobQuote, offered } = r.sponsorship;
+  if (offered) return { key, verdict: "pass", reason: "The posting says sponsorship is possible.", jobQuote };
+  if (offered === null) return { key, verdict: "flag", reason: "The posting mentions sponsorship but does not say whether it is offered. Ask the employer.", jobQuote };
+  const { countries, met, mixed } = declaredFor(jobQuote, job, person, (s) => s !== "needs_sponsorship");
+  const where = countries.length ? both.format(countries) : "this country";
+  if (met === "unknown") return { key, verdict: "unverified", reason: `The posting offers no sponsorship, and you have not said whether you need it in ${where}. Add it to your profile.`, jobQuote };
+  if (met === "some") return { key, verdict: "flag", reason: `The posting offers no sponsorship. ${mixed}`, jobQuote };
+  return met === "none"
     ? { key, verdict: "fail", reason: `The posting offers no sponsorship, and you declared that you need it in ${where}.`, jobQuote }
     : { key, verdict: "pass", reason: `The posting offers no sponsorship, and you declared that you do not need it in ${where}.`, jobQuote };
 }
@@ -135,7 +149,7 @@ function degree(r: Requirements, person: Applicant, today: string): FitGate {
     const jobQuote = need.quote;
     const label = DEGREE_LABELS[need.level];
     const held = education
-      .flatMap((f) => degreesIn(`${f.title} ${f.detail}`).slice(0, 1).map((level) => ({ f, level })))
+      .flatMap((f) => degreesIn(f.title).slice(0, 1).map((level) => ({ f, level })))
       .sort((a, b) => DEGREES.indexOf(b.level) - DEGREES.indexOf(a.level))[0];
     const meets = held && DEGREES.indexOf(held.level) >= DEGREES.indexOf(need.level);
     if (meets) {
@@ -151,8 +165,11 @@ function degree(r: Requirements, person: Applicant, today: string): FitGate {
     else results.push({ verdict: "fail", reason: `The posting asks for ${label}. The highest in your confirmed facts is ${DEGREE_LABELS[held.level]}.`, jobQuote });
   }
   if (grade && !grade.preferred) {
-    const mine = education.flatMap((f) => gradeIn(`${f.title}. ${f.detail}`) ?? []);
-    if (!mine.length) results.push({ verdict: "flag", reason: `It asks for a grade of ${grade.minimum} or more, and your confirmed facts do not give yours.`, jobQuote: grade.quote });
+    const texts = education.map((f) => `${f.title}. ${f.detail}`);
+    const mine = texts.flatMap((t) => (OTHER_SCALE.test(t) ? [] : (gradeIn(t) ?? [])));
+    if (!mine.length && texts.some((t) => gradeIn(t) !== null))
+      results.push({ verdict: "flag", reason: `It asks for a grade of ${grade.minimum} or more. Yours is on another scale, so compare them yourself.`, jobQuote: grade.quote });
+    else if (!mine.length) results.push({ verdict: "flag", reason: `It asks for a grade of ${grade.minimum} or more, and your confirmed facts do not give yours.`, jobQuote: grade.quote });
     else if (Math.max(...mine) < grade.minimum) results.push({ verdict: "fail", reason: `It asks for a grade of ${grade.minimum} or more. Your facts say ${Math.max(...mine)}.`, jobQuote: grade.quote });
     else results.push({ verdict: "pass", reason: `Your grade of ${Math.max(...mine)} meets the minimum of ${grade.minimum}.`, jobQuote: grade.quote });
   } else if (grade && !need) results.push({ verdict: "pass", reason: `A grade of ${grade.minimum} is preferred, not required.`, jobQuote: grade.quote });
@@ -165,6 +182,7 @@ function experience(r: Requirements): FitGate {
   const need = r.minYears;
   if (need && need.years > 2 && !need.preferred)
     return { key, verdict: "flag", reason: `It asks for ${need.years} years or more, which is a lot for a student or new graduate.`, jobQuote: need.quote };
+  if (r.notNewGraduates) return { key, verdict: "flag", reason: "The posting says it is not for new graduates.", jobQuote: r.notNewGraduates };
   if (r.newGraduates) return { key, verdict: "pass", reason: "The posting is open to people starting out.", jobQuote: r.newGraduates };
   if (!need) return silent(key, "years of experience");
   if (need.preferred) return { key, verdict: "pass", reason: "Years of experience are preferred, not required.", jobQuote: need.quote };

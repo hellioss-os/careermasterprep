@@ -27,7 +27,7 @@ export const readJobLink = userAction(readLinkSchema, async function readJobLink
   if (known) return { status: "saved_before", id: known };
   const page = await fetchPage(url);
   if (!page.ok) return { status: "refused", url, message: REFUSALS[page.reason] };
-  const { draft, problem } = parseJobPage(page.html, page.url);
+  const { draft, problem } = parseJobPage(page.html, page.url, user.profile.timeZone);
   if (problem === "wall") return { status: "refused", url, message: "The page asked for a sign-in or a check that a person is visiting, so its text was not read." };
   if (problem === "empty") return { status: "refused", url, message: "The page was opened but has almost no text of its own. Many sites load the job later, which the app cannot see." };
   return { status: "read", draft, url, note: problem === "several_jobs" ? "This page lists several jobs, so check that the details below are for the one you mean." : null };

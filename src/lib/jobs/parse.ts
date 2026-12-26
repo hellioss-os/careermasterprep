@@ -1,5 +1,5 @@
 import { htmlToText, readHtml, type PageContent } from "./html";
-import { parseStatedDate } from "./stated-date";
+import { closingDay, parseStatedDate } from "./stated-date";
 import { oneLine, tidyParagraphs } from "./text";
 
 export const MAX_DESCRIPTION = 60_000;
@@ -103,7 +103,7 @@ function readSalary(posting: Json): string | null {
   return [stated(base.currency ?? value.currency, 10), figure, unit && `per ${unit.toLowerCase()}`].filter(Boolean).join(" ");
 }
 
-function readPosting(posting: Json, byId: Map<string, Json>): JobDraft {
+function readPosting(posting: Json, byId: Map<string, Json>, timeZone: string): JobDraft {
   const org = list(posting.hiringOrganization)[0];
   const resolved = isObject(org) && !org.name && typeof org["@id"] === "string" ? (byId.get(org["@id"]) ?? org) : org;
   const types = list(posting.employmentType).flatMap((t) => (typeof t === "string" ? t.split(",") : []));
@@ -115,7 +115,7 @@ function readPosting(posting: Json, byId: Map<string, Json>): JobDraft {
     employmentType: stated([...new Set(types.map((t) => EMPLOYMENT[t.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? t.trim()))].join(", ")),
     salary: readSalary(posting),
     postedOn: date(posting.datePosted),
-    deadline: date(posting.validThrough),
+    deadline: typeof posting.validThrough === "string" ? closingDay(posting.validThrough, timeZone) : null,
     description: typeof posting.description === "string" ? htmlToText(posting.description).slice(0, MAX_DESCRIPTION) : "",
   };
 }
@@ -185,11 +185,11 @@ function withoutForm(text: string): string {
 }
 
 /** Reads a job page: structured data first, then clear labels, then headings. */
-export function parseJobPage(html: string, url?: string): { draft: JobDraft; problem: PageProblem | null } {
+export function parseJobPage(html: string, url?: string, timeZone = "UTC"): { draft: JobDraft; problem: PageProblem | null } {
   const page = readHtml(html);
   const { postings, byId } = findPostings(page.jsonLd);
   const posting = choosePosting(postings, page, url);
-  const structured = posting && readPosting(posting, byId);
+  const structured = posting && readPosting(posting, byId, timeZone);
   const text = withoutForm(page.text.slice(0, MAX_DESCRIPTION));
   const labelled = readLabels(text);
   const heading = page.headings.find((h) => h.level === 1 && !GENERIC.test(h.text)) ?? page.headings.find((h) => !GENERIC.test(h.text));

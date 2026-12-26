@@ -33,8 +33,11 @@ export type Requirements = {
   graduation: (Quoted & { from: string | null; to: string | null; status: "new_graduate" | "final_year" | "penultimate_year" | null }) | null;
   minYears: (Quoted & { years: number }) | null;
   newGraduates: string | null;
+  /** The words that turn new graduates away. */
+  notNewGraduates: string | null;
   workAuthorization: (Quoted & { rule: "citizens" | "citizens_or_pr" | "right_to_work" }) | null;
-  sponsorship: (Quoted & { offered: boolean }) | null;
+  /** `offered` is null when the posting talks about sponsorship without saying either way. */
+  sponsorship: (Quoted & { offered: boolean | null }) | null;
 };
 
 const PREFERRED = /\b(prefer(red|ably|ence)|nice[- ]to[- ]have|(is |are |be )?(a |an )?(strong |big |definite )?(plus|bonus|advantage(ous)?|asset)\b|desirable|good to have|ideally|priorit(y|ise|ize)|diutamakan|lebih disukai|nilai (tambah|plus))\b/i;
@@ -174,9 +177,10 @@ const DEGREE_WORDS: [Degree, RegExp][] = [
 /** Every degree level the text names. */
 export const degreesIn = (text: string) => DEGREE_WORDS.filter(([, pattern]) => pattern.test(text)).map(([level]) => level);
 
+const NO_DEGREE = /\bno (\S+ ){0,2}(degree|diploma)\b|\b(degree|diploma)\b[^.]{0,20}\bnot (required|necessary|needed|a must)\b|\b(without|regardless of) (a |your )?(\S+ )?(degree|diploma)\b/i;
 function findDegree(parts: Segment[]): Requirements["degree"] {
   const found = parts.flatMap((p) => {
-    if (p.section === "about") return [];
+    if (p.section === "about" || NO_DEGREE.test(p.text)) return [];
     // "Bachelor's or Master's degree" asks for the lower one. "Bachelor's required, Master's preferred" does too.
     const levels = degreesIn(p.text).sort((a, b) => DEGREES.indexOf(a) - DEGREES.indexOf(b));
     const level = levels[0];
@@ -188,6 +192,8 @@ function findDegree(parts: Segment[]): Requirements["degree"] {
 }
 
 const GRADE = /\b(?:C?GPA|IPK)\b[^\d\n]{0,40}([0-4](?:[.,]\d{1,2})?)(?![\d.,]*\d)|\b([0-4][.,]\d{1,2})\s?(?:\/\s?4(?:[.,]0+)?)?\s?(?:C?GPA|IPK)\b/i;
+/** Out of 5, 10 or 100, or in percent. */
+export const OTHER_SCALE = /(?:\/|\bout of)\s?(5|10|100)\b|%/;
 export function gradeIn(text: string): number | null {
   const m = GRADE.exec(text);
   const value = m && Number((m[1] ?? m[2])!.replace(",", "."));
@@ -198,7 +204,7 @@ function findGrade(parts: Segment[]): Requirements["grade"] {
     parts.flatMap((p) => {
       const minimum = gradeIn(p.text);
       // Grades out of 5 or in percent cannot be compared with grades out of 4.
-      if (minimum === null || /\/\s?(5|10|100)\b|%/.test(p.text)) return [];
+      if (minimum === null || OTHER_SCALE.test(p.text)) return [];
       return [{ minimum, quote: quoteAt(p, p.text.search(GRADE)), preferred: isPreferred(p) }];
     }),
   );
@@ -298,22 +304,33 @@ function findWorkAuthorization(parts: Segment[]): Requirements["workAuthorizatio
 }
 
 const SPONSOR = /\bsponsor(s|ed|ing|ship)?\b/i;
+/** "We sponsor local sports teams" is not about work permits. */
+const ABOUT_PERMITS =
+  /\b(visas?|permits?|(work|employment) (pass(es)?|authori[sz]ations?|rights?)|pass(es)?|immigration|relocation|izin kerja)\b|\bsponsor (candidates|applicants|employees|you)\b|\bsponsorship (is|not|will|cannot|can)\b|\b(no|without|any|require|need) (\S+ ){0,2}sponsorship\b/i;
+const REFUSED = /\b(not|no|unable|cannot|can['’]t|won['’]t|without|don['’]t|doesn['’]t|unavailable|never|tidak)\b/i;
+/** Wording in which the employer itself does the sponsoring. A question or a request to applicants is no offer. */
+const OFFERED =
+  /\b(we|company|firm|employer)\b[^.?]{0,40}\bsponsor(s|ed|ing)?\b(?! (if|whether))|\b(provid|offer|includ|support)\w*\b[^.?]{0,40}\bsponsorship\b|\bsponsorship\b[^.?]{0,25}\b(available|provided|offered|possible|included)\b|\bwill sponsor\b/i;
 function findSponsorship(parts: Segment[]): Requirements["sponsorship"] {
   const found = parts.flatMap((p) => {
     const at = p.text.search(SPONSOR);
-    // "We sponsor local sports teams" is not about work permits.
-    if (at === -1 || !/\b(visas?|work|employment|permits?|pass(es)?|immigration|relocation|kerja|izin)\b|sponsorship (is|not|will|cannot|can)\b|\bno sponsorship\b/i.test(p.text)) return [];
+    if (at === -1 || !ABOUT_PERMITS.test(p.text)) return [];
     const near = p.text.slice(Math.max(0, at - 90), at + 100);
-    const refused = /\b(not|no|unable|cannot|can['’]t|won['’]t|without|don['’]t|doesn['’]t|unavailable|never|tidak)\b/i.test(near);
-    return [{ offered: !refused, quote: quoteAt(p, at), preferred: false }];
+    return [{ offered: REFUSED.test(near) ? false : OFFERED.test(near) ? true : null, quote: quoteAt(p, at), preferred: false }];
   });
   // If the posting says both, the refusal is the safer reading.
-  return found.find((f) => !f.offered) ?? found[0] ?? null;
+  return found.find((f) => f.offered === false) ?? found.find((f) => f.offered === null) ?? found[0] ?? null;
 }
+
+const NEW_GRADUATES = /\b(fresh|recent|new)[- ](graduates?|grads?)\b|\blulusan baru\b|\bno (prior |previous |work )*experience (is )?(required|needed|necessary)\b|\btanpa pengalaman\b/i;
+const NOT_NEW_GRADUATES =
+  /\b(not|never|except|excluding|unsuitable|bukan|tidak)\b[^.]{0,40}\b((fresh|recent|new)[- ](graduates?|grads?)|lulusan baru)\b|\b((fresh|recent|new)[- ](graduates?|grads?)|lulusan baru)\b[^.]{0,30}\b(not|cannot|tidak)\b/i;
 
 export function findRequirements(description: string): Requirements {
   const parts = segments(description);
-  const fresh = parts.find((p) => p.section !== "about" && /\b(fresh|recent|new)[- ](graduates?|grads?)\b|\blulusan baru\b|\bno (prior |previous |work )*experience (is )?(required|needed|necessary)\b|\btanpa pengalaman\b/i.test(p.text));
+  const fresh = parts.filter((p) => p.section !== "about" && NEW_GRADUATES.test(p.text));
+  const closed = fresh.find((p) => NOT_NEW_GRADUATES.test(p.text));
+  const open = closed ? undefined : fresh[0];
   return {
     skills: findSkills(parts),
     languages: findLanguages(parts),
@@ -321,7 +338,8 @@ export function findRequirements(description: string): Requirements {
     grade: findGrade(parts),
     graduation: findGraduation(parts),
     minYears: findYears(parts),
-    newGraduates: fresh ? windowAround(fresh.text, 0, 300) : null,
+    newGraduates: open ? windowAround(open.text, 0, 300) : null,
+    notNewGraduates: closed ? windowAround(closed.text, 0, 300) : null,
     workAuthorization: findWorkAuthorization(parts),
     sponsorship: findSponsorship(parts),
   };
