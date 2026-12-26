@@ -15,6 +15,7 @@ export function SignOutButton({ className }: { className?: string }) {
         setPending(true);
         await authClient.signOut();
         // A full load drops every page the router has kept in memory.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.assign("/auth/sign-in");
       }}
     >
