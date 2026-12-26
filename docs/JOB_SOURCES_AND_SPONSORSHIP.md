@@ -7,3 +7,18 @@ For each job store: original URL, source name, source job ID, company, role, loc
 Sponsorship: never equate company sponsor registration with a particular vacancy offering sponsorship. For UK check current official licensed sponsor register plus actual vacancy; Singapore check official MOM Employment Pass criteria and vacancy constraints; EU/Australia country-specific official immigration sites. All visa rules change; links and timestamps required. For an Indonesian applicant, nationality, graduation date, experience, work authorization and country preferences are separate profile fields. Flag uncertain roles for review.
 
 Batch preparation: prepared != submitted. User-approved queue can generate tailored CV, cover letter and answers, then open application URL for manual completion. Official provider submission only with explicit authorization and API support; maintain audit logs and prevent duplicate submissions.
+
+# What is built
+
+| Source | Boards | State |
+| --- | --- | --- |
+
+| Arbeitnow | 0 | Built and tested, off until the owner has its permission |
+| LinkedIn, Indeed, Glassdoor, Glints, JobStreet | none | Not read. Add a job by link or text. |
+| Workday and employers' own systems | none | No public feed. This is where most large consulting firms are: McKinsey, BCG, Bain, Kearney, Deloitte, EY, KPMG, PwC, Accenture. |
+
+- Boards are listed in `src/content/sources/boards.ts`. Each was read successfully before it was added.
+- A daily run reads all of them (`/api/cron/refresh`). "Check for new roles" reads the few that were read longest ago, at most every 10 minutes.
+- A failed board is shown as failed, and its vacancies are not closed. After 21 days without a successful reading they are no longer recommended.
+- UK employers are matched to the official register only by an exact name chosen by hand, so a similar name is never enough.
+- Official visa pages are in `src/content/mobility/`, with the date each was read. Two Australian pages gave only their title and summary.

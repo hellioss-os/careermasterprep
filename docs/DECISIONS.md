@@ -22,3 +22,16 @@ The brief asks for a specific model and effort. The session's model is chosen in
 `new-app-from-reference` asks for live approval of the brief, the decision table, the plan and the release. The owner supplied the brief and PRD and asked for autonomous
 progress. That covers the brief, the plan and deploying a first release. The keep, change and drop table in `replica/decisions.md` follows the PRD but was **not** separately approved,
 and is listed in `docs/BLOCKERS.md` for the owner to look at.
+
+## V5 decisions, 26 December 2026
+- **Sources are employers' own public feeds** (Greenhouse, Lever, Ashby, SmartRecruiters). LinkedIn, Indeed, Glassdoor, Glints and JobStreet are not read, because their terms do not allow it. Their jobs come in by link or pasted text.
+- **Arbeitnow is built but off.** Its API invites use, but its site terms forbid storing its postings. The owner would have to ask first.
+- **Sponsorship starts as "Not stated".** Only words in the vacancy make it "stated". A place on the UK sponsor register makes it "Possible, not verified", never more.
+- **Order on Discover:** sponsorship stated, open to you, not verified, not open to you. The first look shows the best six of each.
+- **Years asked.** Up to two more than the person has is a note, because internships may count. More than that puts the role under "Not open to you".
+- **Vacancies over a year old** stay, because the employer still lists them, but come last and say so.
+- **Two-page CV text goes down to 9 pt.** An earlier limit of 9.5 pt did not match the owner's own reference, which uses 9 pt.
+- **A new CV starts with the contact line and summary of the uploaded CV.** Only sentences the confirmed facts support are kept, unchanged.
+- **Cover letters never state a motive.** They leave a marked gap that blocks approval until the person fills it.
+- **Preparing runs while the page is open,** one job at a time. There is no background worker to pay for, and closing the page only pauses it.
+- **Commits that start with "[hold]" do not deploy** (`vercel.json`), so unfinished work can be backed up safely.

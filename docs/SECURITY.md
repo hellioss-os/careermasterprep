@@ -34,3 +34,10 @@ Career history, contact details, right-to-work status, recruiter messages, CV fi
 - The development branch was copied from production, so both use the same database password. Give one of them a new password in Neon before other people get access to development.
 - After an account is deleted, another signed-in device can stay signed in for up to 5 minutes. It sees nothing and cannot recreate the account.
 - Service rate limits for sign-in are the auth service's own.
+
+## Added in v5
+- **Private references.** The owner's CV and the screenshot of another person's CV are kept outside git (`private/`, ignored). Templates were rebuilt from measurements. Tests use invented people.
+- **Feeds.** Vacancy text is reduced to plain text and always rendered as text. Only `http` and `https` addresses become links. Each reading has limits on time and size.
+- **Scheduled refresh** needs `CRON_SECRET`. Without it the address answers 503, with a wrong one 401.
+- **Vacancies hold nothing about any person.** Saved, dismissed and prepared records belong to one account and go with it.
+- **Submitting.** No code sends an application. Only the person's own click records one as sent.

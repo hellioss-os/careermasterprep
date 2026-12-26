@@ -15,7 +15,7 @@ export type Suggestible = {
 /** Most rows the form can save for languages and for right to work. */
 export const MAX_ROWS = 10;
 const ROLES = "Consulting analyst, Strategy analyst, Business analyst, Operations analyst, Commercial analyst, Finance analyst";
-const COUNTRIES: Market[] = ["ID", "SG", "MY", "GB", "AU"];
+const COUNTRIES: Market[] = ["ID", "SG", "GB", "IE", "DE", "NL", "AU"];
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.toLowerCase();
 
