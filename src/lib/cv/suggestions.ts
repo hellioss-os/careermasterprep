@@ -1,6 +1,7 @@
 import type { CvEdits, FactInput } from "@/lib/ai/types";
 import type { CvContent } from "@/lib/domain/cv";
 import { cleanLine } from "./content";
+import { plainText } from "./text";
 import { checkTruth, type TruthJob } from "./truth";
 
 export type Suggestion = { bulletId: string; before: string; after: string; factIds: string[]; reason: string; warnings: string[] };
@@ -19,8 +20,8 @@ export function reviewEdits(edits: CvEdits["edits"], input: { content: CvContent
   const seen = new Set<string>();
   for (const edit of edits) {
     const bullet = bullets.get(edit.bulletId);
-    const after = cleanLine(edit.text);
-    if (!bullet || !after || after === bullet.text || seen.has(edit.bulletId)) continue;
+    const after = cleanLine(plainText(edit.text));
+    if (!bullet || !after || after === plainText(bullet.text) || seen.has(edit.bulletId)) continue;
     seen.add(edit.bulletId);
     const factIds = [...new Set(edit.factIds)];
     const issues = checkTruth({ ...input, content: replaceBullet(input.content, bullet.id, { text: after, factIds }) }).filter((i) => i.targetId === bullet.id);

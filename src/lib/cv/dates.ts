@@ -71,6 +71,15 @@ export function isUnfinished(endDate: string, today: string): boolean {
   return last.year !== null && (last.year > year || (last.year === year && last.month !== null && last.month > month));
 }
 
+/** A degree or course that has not finished. A certificate with years until it expires is finished already. */
+export function isUnfinishedStudy(f: { kind: string; startDate: string; endDate: string }, today: string): boolean {
+  if ((f.kind !== "education" && f.kind !== "certification") || !isUnfinished(f.endDate, today)) return false;
+  if (f.kind === "education" || EXPECTED.test(f.endDate)) return true;
+  const start = parseDates(f.startDate).points[0]?.year;
+  const end = parseDates(f.endDate).points.at(-1)?.year;
+  return !(start && end && start <= Number(today.slice(0, 4)) && end - start >= 2);
+}
+
 /** Ends this month, or some time this year: the date alone cannot say whether it is over. */
 export function mayBeUnfinished(endDate: string, today: string): boolean {
   const last = parseDates(endDate).points.at(-1);

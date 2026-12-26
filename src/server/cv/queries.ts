@@ -12,6 +12,7 @@ export async function listVersions(userId: string) {
         id: cvVersions.id,
         name: cvVersions.name,
         content: cvVersions.content,
+        template: cvVersions.template,
         documentId: cvVersions.documentId,
         isSample: cvVersions.isSample,
         updatedAt: cvVersions.updatedAt,

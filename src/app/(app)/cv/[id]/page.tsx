@@ -8,8 +8,10 @@ import { Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { AI_UNCONFIGURED, aiStatus } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/user";
 import { fileSize, fileType, jobLabel } from "@/lib/cv/labels";
+import { contentFromFacts } from "@/lib/cv/content";
 import { todayIn } from "@/lib/dates";
 import { plural } from "@/lib/utils";
+import { listRevisions } from "@/server/cv/core";
 import { applicationsUsing, getOwnedVersion, listJobChoices, toFactInput, truthJob } from "@/server/cv/queries";
 import { getOwnedDocument } from "@/server/documents/core";
 import { isId } from "@/server/documents/http";
@@ -72,19 +74,35 @@ export default async function CvVersionPage({ params }: { params: Promise<{ id: 
     );
   }
 
-  const [facts, jobs, job, uses] = await Promise.all([listConfirmedFacts(user.id), listJobChoices(user.id), truthJob(user.id, version.jobId), applicationsUsing(user.id, version.id)]);
+  const [facts, jobs, job, uses, revisions, parent] = await Promise.all([
+    listConfirmedFacts(user.id),
+    listJobChoices(user.id),
+    truthJob(user.id, version.jobId),
+    applicationsUsing(user.id, version.id),
+    listRevisions(user.id, version.id),
+    version.parentId ? getOwnedVersion(user.id, version.parentId) : null,
+  ]);
   // A dismissed job is no longer offered, but stays selected on the version that was made for it.
   const choices = version.jobId && job && !jobs.some((j) => j.id === version.jobId) ? [{ id: version.jobId, title: job.title, company: job.company }, ...jobs] : jobs;
   const ai = aiStatus();
+  const today = todayIn(user.profile.timeZone);
+  const origin = parent?.content
+    ? { label: `“${parent.name}”`, content: parent.content }
+    : facts.length
+      ? { label: "all your confirmed facts", content: contentFromFacts({ fullName: "", contactLine: "" }, facts, today) }
+      : null;
   return (
     <Editor
       key={version.id}
-      version={{ id: version.id, name: version.name, jobId: version.jobId, content: version.content, updatedAt: version.updatedAt.toISOString(), isSample: version.isSample }}
+      version={{ id: version.id, name: version.name, jobId: version.jobId, content: version.content, template: version.template, updatedAt: version.updatedAt.toISOString(), isSample: version.isSample }}
       facts={facts.map(toFactInput)}
       jobs={choices.map((j) => ({ id: j.id, label: jobLabel(j) }))}
       job={job}
       uses={uses}
-      today={todayIn(user.profile.timeZone)}
+      today={today}
+      timeZone={user.profile.timeZone}
+      revisions={revisions.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))}
+      origin={origin}
       aiUnavailable={ai === "ready" ? null : ai === "key_only" ? "AI has a key but no model has been chosen yet. Everything else on this page works without it." : AI_UNCONFIGURED}
     />
   );

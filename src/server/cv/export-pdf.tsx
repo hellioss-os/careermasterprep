@@ -1,84 +1,73 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Document, Font, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { printable } from "@/lib/cv/content";
-import type { CvContent } from "@/lib/domain/cv";
+import { Canvas, Document, Link, Page, renderToBuffer } from "@react-pdf/renderer";
+import { A4, faceOf, type Fit, type Page as CvPage } from "@/lib/cv/page";
+import { TEMPLATES } from "@/lib/cv/templates";
+import type { CvTemplate } from "@/lib/domain/preparation";
+
+const FILES = { regular: "CvSans-Regular.ttf", bold: "CvSans-Bold.ttf", italic: "CvSans-Italic.ttf", boldItalic: "CvSans-BoldItalic.ttf" };
+type Fonts = Record<keyof typeof FILES, Uint8Array>;
 
 /** The built-in PDF fonts have no letters such as ł, ş or ễ, so the app carries its own (SIL Open Font License). */
-let fonts: Promise<void> | undefined;
-async function loadFonts() {
-  const load = async (file: string) => `data:font/ttf;base64,${(await readFile(path.join(process.cwd(), "src/server/cv/fonts", file))).toString("base64")}`;
-  const [regular, bold] = await Promise.all([load("NotoSans-Regular.ttf"), load("NotoSans-Bold.ttf")]);
-  Font.register({ family: "Noto Sans", fonts: [{ src: regular }, { src: bold, fontWeight: 700 }] });
-  // No hyphens: they would put a break inside words that an applicant system looks for. Only a word too long for a line is cut.
-  Font.registerHyphenationCallback((word) => (word.length > 45 ? (word.match(/.{1,45}/gu) ?? [word]) : [word]));
+let fonts: Promise<Fonts> | undefined;
+async function loadFonts(): Promise<Fonts> {
+  const load = async (file: string) => new Uint8Array(await readFile(path.join(process.cwd(), "src/server/cv/fonts", file)));
+  const [regular, bold, italic, boldItalic] = await Promise.all([load(FILES.regular), load(FILES.bold), load(FILES.italic), load(FILES.boldItalic)]);
+  return { regular, bold, italic, boldItalic };
 }
 
-const s = StyleSheet.create({
-  page: { fontFamily: "Noto Sans", fontSize: 10, lineHeight: 1.35, color: "#111111", paddingVertical: 48, paddingHorizontal: 54 },
-  name: { fontSize: 18, fontWeight: 700, lineHeight: 1.25 },
-  contact: { marginTop: 2 },
-  summary: { marginTop: 8 },
-  sectionTitle: { fontSize: 12, fontWeight: 700, color: "#172B4D", marginTop: 13, marginBottom: 4, paddingBottom: 2, borderBottomWidth: 0.75, borderBottomColor: "#172B4D" },
-  entry: { marginTop: 5 },
-  row: { flexDirection: "row", justifyContent: "space-between" },
-  heading: { fontWeight: 700, flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingRight: 12 },
-  dates: { flexShrink: 0, maxWidth: "45%", textAlign: "right" },
-  bullet: { flexDirection: "row", marginTop: 1.5 },
-  dot: { width: 12, paddingLeft: 3 },
-  bulletText: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-});
+/** The part of the drawing surface used here. The library types it as `any`. */
+type Pen = {
+  font: (src: Uint8Array) => Pen;
+  fontSize: (n: number) => Pen;
+  fillColor: (c: string) => Pen;
+  text: (t: string, x: number, y: number, o: { lineBreak: false; baseline: "alphabetic" }) => Pen;
+  rect: (x: number, y: number, w: number, h: number) => Pen;
+  fill: () => Pen;
+};
 
-function CvPdf({ cv }: { cv: CvContent }) {
-  return (
-    <Document title={cv.fullName ? `${cv.fullName} CV` : "CV"} author={cv.fullName || undefined}>
-      <Page size="A4" style={s.page}>
-        {cv.fullName ? <Text style={s.name}>{cv.fullName}</Text> : null}
-        {cv.contactLine ? <Text style={s.contact}>{cv.contactLine}</Text> : null}
-        {cv.summary.text ? <Text style={s.summary}>{cv.summary.text}</Text> : null}
-        {cv.sections.map((section) => (
-          <View key={section.id}>
-            <Text style={s.sectionTitle} minPresenceAhead={40}>
-              {section.title}
-            </Text>
-            {section.entries.map((entry) => {
-              const main = entry.heading || entry.organization;
-              const second = entry.heading ? entry.organization : "";
-              return (
-                <View key={entry.id} style={main || entry.dates ? s.entry : {}}>
-                  {main || entry.dates ? (
-                    <View style={s.row} wrap={false} minPresenceAhead={26}>
-                      <Text style={s.heading}>{main}</Text>
-                      {entry.dates ? <Text style={s.dates}>{entry.dates}</Text> : null}
-                    </View>
-                  ) : null}
-                  {second ? <Text minPresenceAhead={entry.bullets.length ? 14 : 0}>{second}</Text> : null}
-                  {entry.bullets.map((bullet) => (
-                    <View key={bullet.id} style={s.bullet} wrap={false}>
-                      <Text style={s.dot}>•</Text>
-                      <Text style={s.bulletText}>{bullet.text}</Text>
-                    </View>
-                  ))}
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </Page>
-    </Document>
-  );
+function draw(pen: Pen, page: CvPage, template: CvTemplate, font: Fonts) {
+  const spec = TEMPLATES[template];
+  const text = template === "standard" ? "#111111" : "#000000";
+  for (const rule of page.rules) pen.rect(rule.x1, rule.y - rule.width / 2, rule.x2 - rule.x1, rule.width).fillColor(spec.rule.color).fill();
+  for (const line of page.lines) {
+    for (const p of line.pieces) {
+      const color = p.link ? spec.linkColor : line.heading && template === "standard" ? spec.rule.color : text;
+      pen.font(font[faceOf(p)]).fontSize(p.size).fillColor(color).text(p.text, p.x, line.y, { lineBreak: false, baseline: "alphabetic" });
+      if (p.underline) pen.rect(p.x, line.y + 1.1, p.width, p.bold && !p.link ? 1.05 : 0.7).fill();
+    }
+  }
 }
 
-export async function renderPdf(content: CvContent): Promise<Uint8Array> {
+/** Draws the pages exactly as they were laid out, so the preview, the page count and the file always agree. */
+export async function renderPdf(fit: Fit, template: CvTemplate, name: string): Promise<Uint8Array> {
   fonts ??= loadFonts();
-  await fonts.catch((error) => {
+  const loaded = await fonts.catch((error) => {
     fonts = undefined;
     throw error;
   });
-  return new Uint8Array(await renderToBuffer(<CvPdf cv={printable(content)} />));
+  return new Uint8Array(
+    await renderToBuffer(
+      <Document title={name ? `${name} CV` : "CV"} author={name || undefined}>
+        {fit.pages.map((page, i) => (
+          <Page key={i} size="A4">
+            {/* Nothing is clipped to this box. At the full height of the page it would be moved to a page of its own. */}
+            <Canvas
+              style={{ position: "absolute", top: 0, left: 0, width: A4.width / 2, height: A4.height / 2 }}
+              paint={(pen: Pen) => {
+                draw(pen, page, template, loaded);
+                return null;
+              }}
+            />
+            {page.lines.flatMap((line, l) =>
+              line.pieces
+                .filter((p) => p.link)
+                .map((p, k) => <Link key={`${l}-${k}`} src={p.link!} style={{ position: "absolute", left: p.x, top: line.y - p.size * 0.8, width: p.width, height: p.size * 1.1 }} />),
+            )}
+          </Page>
+        ))}
+      </Document>,
+    ),
+  );
 }
-
-/** Characters the PDF font has no shape for. They would print as empty boxes. */
-const COVERED = /[\t\n\u0020-\u007e\u00a0-\u024f\u0300-\u0377\u037a-\u037f\u0384-\u038a\u038c\u038e-\u03a1\u03a3-\u03e1\u03f0-\u04ff\u1e00-\u1eff\u2010-\u2015\u2018-\u201e\u2020-\u2022\u2026\u2030\u2032\u2033\u2039\u203a\u2044\u20a0-\u20bf\u2116\u2122\u2212]/gu;
-export const unprintable = (text: string) => [...new Set(text.replace(COVERED, ""))];

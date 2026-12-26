@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cvContentSchema } from "@/lib/domain/cv";
+import { CV_TEMPLATES } from "@/lib/domain/preparation";
 import { contentIds } from "./content";
 
 const name = z.string().trim().min(1, "Give this version a name.").max(120, "Use at most 120 characters.");
@@ -9,10 +10,14 @@ const jobId = z.uuid().nullable();
 const content = cvContentSchema.refine((c) => new Set(contentIds(c)).size === contentIds(c).length, "Two lines share an id. Reload the page.");
 
 export const START_FROM = ["facts", "blank", "copy", "file"] as const;
+const template = z.enum(CV_TEMPLATES);
 export const createVersionSchema = z
-  .object({ name, start: z.enum(START_FROM), sourceId: z.uuid().nullable(), jobId })
+  .object({ name, start: z.enum(START_FROM), sourceId: z.uuid().nullable(), jobId, template: template.optional() })
   .refine((v) => (v.start !== "copy" && v.start !== "file") || v.sourceId, { path: ["sourceId"], message: "Choose which one to use." });
-export const saveVersionSchema = z.object({ id: z.uuid(), name, jobId, content: content.nullable(), updatedAt: z.iso.datetime() });
+export const saveVersionSchema = z.object({ id: z.uuid(), name, jobId, content: content.nullable(), template: template.optional(), updatedAt: z.iso.datetime() });
+export const tailorSchema = z.object({ name, jobId: z.uuid("Choose the job to tailor it for."), template });
+export const revisionSchema = z.object({ id: z.uuid(), revisionId: z.uuid() });
+export const restoreSchema = revisionSchema.extend({ updatedAt: z.iso.datetime() });
 export const idSchema = z.object({ id: z.uuid() });
 export const editDocumentSchema = z.object({
   id: z.uuid(),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FactInput } from "@/lib/ai/types";
-import { cleanContent, contentFromFacts, copyContent, filterFactLinks, printedLines } from "@/lib/cv/content";
+import { cleanContent, contentFromFacts, copyContent, filterFactLinks } from "@/lib/cv/content";
+import { printedLines } from "@/lib/cv/page";
 import { checkTruth, type TruthJob } from "@/lib/cv/truth";
 import { cvContentSchema, type CvContent, type CvEntry } from "@/lib/domain/cv";
 
@@ -124,6 +125,25 @@ describe("warnings", () => {
   });
   it("does not count names, or words the person's own fact already had", () => {
     expect(checkTruth({ content: internEntry("Structure complex problems and communicate clearly"), facts: [{ ...intern, detail: "Structure complex problems and communicate clearly" }], job, today: TODAY })).toEqual([]);
+  });
+});
+
+describe("bold and places", () => {
+  it("looks past the bold markers", () => {
+    expect(bullet("Supported a pricing review of **40** stores in Ex**cel**")).toEqual([]);
+    expect(bullet("Supported a pricing review of 4**00** stores")).toEqual(["block:number_not_in_source:b1"]);
+  });
+  it("asks to check a place the fact does not have", () => {
+    const at = (place: string) => codes(cv("Experience", entry({ heading: intern.title, organization: intern.organization, dates: "Jun 2025 – Aug 2025", place, factIds: [intern.id] })));
+    expect(at("Bandung")).toEqual(["warn:identity_mismatch:e1"]);
+    expect(at("")).toEqual([]);
+  });
+  it("does not call a certificate unfinished because it expires later", () => {
+    const board = fact(9, { kind: "certification", title: "Data Certificate", organization: "Board", startDate: "2024", endDate: "2029" });
+    const course = { ...board, startDate: "Nov 2026", endDate: "Feb 2027" };
+    const run = (f: FactInput) => checkTruth({ content: cv("Certifications", entry({ heading: f.title, organization: f.organization, dates: `${f.startDate} – ${f.endDate}`, factIds: [f.id] })), facts: [f], today: TODAY }).map((i) => i.code);
+    expect(run(board)).toEqual([]);
+    expect(run(course)).toEqual(["unfinished_not_marked"]);
   });
 });
 
