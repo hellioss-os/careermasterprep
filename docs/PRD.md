@@ -1,5 +1,5 @@
-# MasterPrep Career — Product Requirements Document v1.0
-Status: Draft baseline for Claude's verification and expansion. Date: 2026-12-26.
+# MasterPrep Career: product requirements v1.1
+Status: final for the first release. Date: 2026-12-26. Changes from the v1.0 baseline are listed at the end.
 
 ## Vision
 An integrated, consulting-first career operating system that discovers and ranks jobs, prepares role-specific truthful CVs, tracks applications and communications, and delivers evidence-based interview and assessment practice.
@@ -36,3 +36,37 @@ Use Gemini server-side with JSON schema validation, retries with bounds, model v
 
 ## Success metrics
 All active applications tracked; no data-loss in critical flows; truthful CV output; end-to-end job -> CV -> application -> interview workflow demonstrated; clear evidence for inferred stages and match recommendations. Do not claim job-offer improvements without evidence.
+
+## User stories and release scope
+| ID | As an applicant I can | Route | Priority |
+| --- | --- | --- | --- |
+| U1 | create an account, sign in and out, reset my password, export and delete my data | `/auth/*`, `/settings` | P0 |
+| U2 | say what I am aiming for, my languages and my right to work, or decline to | `/onboarding`, `/settings` | P0 |
+| U3 | keep a list of career facts, and confirm or reject what was read from my CV | `/profile` | P0 |
+| U4 | add a job by link, text or hand, correct what was read, and see what the posting did not state | `/jobs/new`, `/jobs` | P0 |
+| U5 | see whether I am eligible and how well I fit, with the evidence behind each statement | `/jobs/[id]` | P0 |
+| U6 | track an application through its stages with deadlines, next actions and full history | `/applications` | P0 |
+| U7 | see on one page what needs doing next | `/dashboard` | P0 |
+| U8 | upload and download my CV privately | `/cv` | P0 |
+| U9 | build CV versions whose every line rests on a confirmed fact, and export DOCX and PDF | `/cv/[id]` | P1 |
+| U10 | change text in my own DOCX without losing its formatting | `/cv` | P1 |
+| U11 | paste a recruiter message and approve or dismiss a suggested stage change | `/applications/[id]` | P1 |
+| U12 | practise a behavioural interview and one original case, and get feedback that cites my words | `/interview` | P1 |
+| U13 | practise numerical and verbal questions with worked answers | `/assessments` | P1 |
+| U14 | ask AI for job analysis, CV wording and interview feedback once a key exists | several | P1, needs a key |
+| U15 | sync recruitment email from Gmail | none yet | P1, needs a Google OAuth app |
+
+## What "no key" means here
+Three kinds of output, always labelled:
+- **Rule-based check**: computed by this app's own code from the person's real records. Works today.
+- **AI**: a model answered. Not available until a key and a model are configured.
+- **Demo**: a fixed made-up example. Never mixed with real records.
+
+Rule-based features replace nothing silently: where a rule cannot judge something, the screen says so.
+
+## Changes from v1.0
+- Job fit, message suggestions, CV truth checks and interview feedback run on fixed rules first, so P0 and P1 are useful without AI.
+- Fit dimensions and weights are set for entry-level consulting (see `docs/REUSE_AUDIT.md` section 2.1). Eligibility gates are never blended into the score.
+- "Assessment" is its own stage, separate from "Interview".
+- Voice is the browser's own dictation into the text box. The app receives no audio.
+- LinkedIn, Indeed and Glassdoor links are kept but never fetched.

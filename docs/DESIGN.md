@@ -1,19 +1,31 @@
-# Design specification — MasterPrep
+# Design
 
-## References and originality
-Use Sonara.ai for approachable AI job-discovery flows, clean onboarding, and queue-based opportunity presentation. Use LinkedIn for familiar professional information hierarchy, job-list scanning, and concise cards. Do not copy logos, visual assets, copyrighted copy, CSS, or exact layouts. Build an original identity named MasterPrep Career.
+Tokens: `replica/design/tokens.json`, applied in `src/app/globals.css`. Components: `src/components/ui`. Rules for use: `docs/CONTRACTS.md`.
 
-## Brand
-Direction: confident, calm, analytical, professional; suitable for consulting recruitment. Initial palette: ink #172B4D, blue #2563EB, light #F6F8FC, slate #64748B, success #138A67, warning #B7791F. Inter or another open font; lucide icons. Create an original simple geometric mark inspired by progress/compass/trajectory, not LinkedIn or Sonara logos. Logo files SVG and PNG with accessible wordmark. Validate contrast and mobile legibility.
+## Idea
+Consulting slides put the conclusion in the title and the source at the foot. MasterPrep does the same:
+- **Action titles.** Each main screen opens with one sentence worked out from the person's own records: "Two deadlines fall this week, Northgate first."
+- **Exhibits.** Panels have a heading, a body and a source line. It is also how the app shows where a claim comes from.
 
-## Design tokens and components
-Define semantic colors, type scale, spacing, radii, shadows, focus rings, states. Components: sidebar, mobile bottom nav, topbar, command/search, status badge, KPI card, job card, application table/kanban, deadline list, CV document viewer/diff, stepper, AI chat/voice panel, case exhibit, feedback rubric, empty/loading/error states, settings, consent dialogs.
+Everything else stays quiet: flat panels, hairline rows, one accent colour.
 
-## Information architecture
-/dashboard; /jobs; /jobs/[id]; /applications; /applications/[id]; /cv; /cv/[id]; /interview; /interview/[sessionId]; /assessments (later); /settings/integrations; /onboarding.
+## Identity
+- Name: MasterPrep Career. Mark: an M drawn as a trajectory that ends higher than it began, with a point at the end (`src/app/icon.svg`).
+- Titles in Source Serif 4, everything else in Public Sans. Both are open fonts, served from our own domain.
+- Colours start from the brief: ink `#172b4d`, blue `#2563eb`, light `#f6f8fc`. The brief's slate, green and amber were darkened (`#52627a`, `#0f7554`, `#85560a`) because
+  small text in the originals did not reach 4.5:1 on our backgrounds. All 22 pairs pass WCAG AA (`contrast.py`).
 
-## Responsive
-Desktop >=1024: sidebar + content; tablet: collapsed sidebar; mobile 375-767: bottom nav + stacked cards; tables become accessible card lists. Minimum 44px touch targets; readable labels; no horizontal overflow.
+## Layout
+- 1024 px and up: ink sidebar and content up to 1152 px wide. Below: top bar with a menu, and five tabs at the bottom.
+- Lists are dense rows in a fixed order, not cards. Tables become lists on phones.
+- Touch targets are at least 44 px on small screens.
 
-## Figcraft workflow
-If connected and callable, have the design agent produce wireframes/tokens/approved components in Figcraft, then export implementation-ready specifications. Do not block coding if Figcraft connector is unavailable: create design tokens and local SVG assets in repo. Coordinator approves design direction before visual implementation spreads.
+## States
+Status is a word in a coloured badge, never colour alone. Labels in use: Sample, Rule-based check, AI, Demo (not AI), Not stated, Unverified.
+Empty screens say what to do first. Errors say what happened and whether anything was saved.
+
+## References
+Studied at a high level only: `replica/references/`. What we kept, changed and left behind: `replica/decisions.md`. No assets, copy or layouts were taken.
+
+## Figcraft
+No Figcraft tool was available in the build session, so the design was made directly in code. See `docs/BLOCKERS.md`.
