@@ -16,7 +16,7 @@ export function Results({ view, results }: { view: SessionView; results: Session
   const answers = view.turns.filter((t) => t.role === "candidate").length;
   const stoppedEarly = view.step < view.steps.length - 1;
   const best = feedback && highlights(feedback.scores);
-  const title = best ? `Work on ${best.priority.criterion.toLowerCase()} next${best.strength ? `. Your strongest area was ${best.strength.criterion.toLowerCase()}` : ""}` : "This interview has no score, because no answer was given";
+  const title = best ? `Work on ${best.priority.criterion.toLowerCase()} next${best.strength ? `. Your strongest area was ${best.strength.criterion.toLowerCase()}` : ""}` : answers ? "You stopped before the part that is scored" : "This interview has no score, because no answer was given";
   return (
     <>
       <PageHeader

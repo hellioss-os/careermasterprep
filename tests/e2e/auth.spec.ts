@@ -53,3 +53,21 @@ test("security headers are set, and health says nothing private", async ({ reque
   const health = await (await request.get("/api/health")).json();
   expect(Object.keys(health).sort()).toEqual(["ai", "database", "storage"]);
 });
+
+test("a password never reaches the address, even when the button is pressed before the page script loads", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  for (const [path, button] of [
+    ["/auth/sign-in", "Sign in"],
+    ["/auth/sign-up", "Create account"],
+  ] as const) {
+    await page.goto(path);
+    if (path.endsWith("up")) await page.getByLabel("Full name").fill("Test Person");
+    await page.getByLabel("Email").fill("someone@example.com");
+    await page.getByLabel("Password").fill("secret-pass");
+    await page.getByRole("button", { name: button }).click();
+    await page.waitForLoadState();
+    expect(page.url()).not.toMatch(/secret-pass|someone/);
+  }
+  await context.close();
+});

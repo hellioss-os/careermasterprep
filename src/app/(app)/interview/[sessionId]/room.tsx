@@ -83,7 +83,7 @@ export function Room({ initial, provenance }: { initial: SessionView; provenance
             </p>
           </div>
         }
-        actions={view.active && <FinishDialog answered={answered} pending={finish.pending} onFinish={() => finish.run({ sessionId: view.id })} />}
+        actions={view.active && <FinishDialog answered={answered} pending={finish.pending} sending={send.pending} onFinish={() => finish.run({ sessionId: view.id })} />}
       />
       <div className={cn("grid gap-6", view.kind === "case" ? "lg:grid-cols-[minmax(0,1fr)_26rem]" : "lg:grid-cols-[minmax(0,1fr)_16rem]")}>
         <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
@@ -92,6 +92,7 @@ export function Room({ initial, provenance }: { initial: SessionView; provenance
           </div>
           {view.active ? (
             <form
+              method="post"
               className="sticky bottom-14 z-20 -mx-4 flex flex-col gap-2 border-t border-border bg-surface px-4 py-3 lg:bottom-0 lg:mx-0 lg:rounded-lg lg:border"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -184,11 +185,14 @@ function Steps({ view }: { view: SessionView }) {
   );
 }
 
-function FinishDialog({ answered, pending, onFinish }: { answered: number; pending: boolean; onFinish: () => void }) {
+function FinishDialog({ answered, pending, sending, onFinish }: { answered: number; pending: boolean; sending: boolean; onFinish: () => void }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary">Finish early</Button>
+        {/* Not while an answer is on its way, or it would be left out. */}
+        <Button variant="secondary" disabled={sending}>
+          Finish early
+        </Button>
       </DialogTrigger>
       <DialogContent
         title="Finish this interview now?"

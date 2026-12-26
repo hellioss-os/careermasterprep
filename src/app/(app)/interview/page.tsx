@@ -116,7 +116,7 @@ export default async function InterviewPage({ searchParams }: { searchParams: Pr
                     <EngineBadge engine={s.feedback.engine} model={s.feedback.model} />
                   </div>
                 ) : (
-                  <p className="text-sm text-text-muted">No score, because no answer was given</p>
+                  <p className="text-sm text-text-muted">{s.answers ? "No score: you stopped before the scored part" : "No score, because no answer was given"}</p>
                 )}
               </li>
             ))}

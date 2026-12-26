@@ -27,6 +27,7 @@ export function PreferencesForm({ profile, doneHref, submitLabel }: { profile: P
 
   return (
     <form
+      method="post"
       className="flex flex-col gap-8"
       onChange={() => setSaved(false)}
       onSubmit={(e) => {

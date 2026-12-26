@@ -35,6 +35,7 @@ export function StageControl({ id, stage }: { id: string; stage: Stage }) {
   return (
     <div className="flex flex-col gap-3">
       <form
+        method="post"
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -74,6 +75,7 @@ function FixMistake({ id, stage }: { id: string; stage: Stage }) {
       </DialogTrigger>
       <DialogContent title="Fix the stage" description={`It is at ${STAGE_LABELS[stage]} now. The history keeps the old entry and adds your correction.`}>
         <form
+          method="post"
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();

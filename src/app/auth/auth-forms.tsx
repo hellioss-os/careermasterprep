@@ -33,6 +33,7 @@ export function SignInForm() {
   const { pending, error, submit } = useSubmit();
   return (
     <form
+      method="post"
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -67,6 +68,7 @@ export function SignUpForm() {
   const { pending, error, submit } = useSubmit();
   return (
     <form
+      method="post"
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -107,6 +109,7 @@ export function ResetPasswordForm() {
   if (email === null) {
     return (
       <form
+        method="post"
         key="request"
         className="flex flex-col gap-5"
         onSubmit={(e) => {
@@ -137,6 +140,7 @@ export function ResetPasswordForm() {
   }
   return (
     <form
+      method="post"
       key="reset"
       className="flex flex-col gap-5"
       onSubmit={(e) => {

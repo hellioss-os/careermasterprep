@@ -47,6 +47,7 @@ export function DeleteAccount({ email }: { email: string }) {
       </DialogTrigger>
       <DialogContent title="Delete your account?" description="This deletes your profile, jobs, applications, messages, CVs, uploaded files and practice history. It cannot be undone.">
         <form
+          method="post"
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();

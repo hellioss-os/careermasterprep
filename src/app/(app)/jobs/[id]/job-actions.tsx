@@ -35,6 +35,7 @@ export function StartApplication({ id, company, title }: { id: string; company: 
       </DialogTrigger>
       <DialogContent title="Start application" description="The posting does not state everything an application needs. What you enter here is used for the application only.">
         <form
+          method="post"
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();

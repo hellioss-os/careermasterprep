@@ -14,6 +14,7 @@ export function EditJob({ id, url, values, textLocked }: { id: string; url: stri
   return (
     <Exhibit title="Details of the job" className="max-w-3xl">
       <form
+        method="post"
         className="flex flex-col gap-5 pt-2"
         onSubmit={(e) => {
           e.preventDefault();

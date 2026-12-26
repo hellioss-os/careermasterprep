@@ -47,7 +47,7 @@ export function ApplicationForm({ application, today }: { application?: Applicat
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex max-w-2xl flex-col gap-6 rounded-lg border border-border bg-surface p-4 lg:p-6">
+    <form method="post" onSubmit={submit} noValidate className="flex max-w-2xl flex-col gap-6 rounded-lg border border-border bg-surface p-4 lg:p-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Company" error={fieldErrors.company}>
           <Input name="company" defaultValue={application?.company} maxLength={200} autoComplete="off" required />

@@ -81,6 +81,7 @@ export function AddJob() {
       {way === "url" && (
         <Exhibit title="Link to the job">
           <form
+            method="post"
             className="flex flex-col items-start gap-4 pt-2"
             onSubmit={(e) => {
               e.preventDefault();
@@ -105,6 +106,7 @@ export function AddJob() {
       {way === "text" && (
         <Exhibit title="Text of the posting">
           <form
+            method="post"
             className="flex flex-col items-start gap-4 pt-2"
             onSubmit={(e) => {
               e.preventDefault();
@@ -145,6 +147,7 @@ function ReviewForm({ review, source, onBack }: { review: Review; source: Way; o
   return (
     <Exhibit title={onBack ? "Check what was found, then save" : "Details of the job"} className="max-w-3xl">
       <form
+        method="post"
         className="flex flex-col gap-5 pt-2"
         onSubmit={(e) => {
           e.preventDefault();

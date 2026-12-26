@@ -105,7 +105,45 @@ const assert = (ok, message) => {
       const visitor = await browser.newContext();
       const refused = await visitor.request.get(base + href, { maxRedirects: 0 });
       await visitor.close();
-      assert([307, 401].includes(refused.status()), `a visitor got ${refused.status()}`);
+      assert(refused.status() === 401, `a visitor got ${refused.status()}`);
+    });
+    await check("job link is read by the server", async () => {
+      await open("/jobs/new");
+      await page.getByLabel("Web address").fill("https://neon.com/docs/introduction");
+      await page.getByRole("button", { name: "Read the page" }).click();
+      await page.locator("input[name=title]").waitFor();
+      return `title read as "${await page.locator("input[name=title]").inputValue()}"`;
+    });
+    await check("CV from a confirmed fact, exported as PDF and DOCX", async () => {
+      await open("/profile");
+      await page.getByRole("button", { name: "Add a fact" }).click();
+      const fact = page.getByRole("dialog");
+      await fact.locator("[name=title]").fill("Research intern");
+      await fact.locator("[name=organization]").fill("Smoke Institute");
+      await fact.locator("[name=detail]").fill("Interviewed 24 shop owners.");
+      await fact.getByRole("button", { name: "Add fact" }).click();
+      await fact.waitFor({ state: "hidden" });
+      await open("/cv");
+      await page.getByRole("button", { name: "New version" }).first().click();
+      const version = page.getByRole("dialog");
+      await version.getByLabel("Name").fill("Smoke CV");
+      await version.getByLabel("Start from").selectOption("facts");
+      await version.locator("button[type=submit]").click();
+      await page.waitForURL(/\/cv\/[0-9a-f-]{36}$/);
+      const id = page.url().split("/").pop();
+      for (const [format, magic] of [
+        ["pdf", "%PDF"],
+        ["docx", "PK"],
+      ]) {
+        const response = await context.request.get(`${base}/api/cv/${id}/export?format=${format}`);
+        assert(response.ok(), `${format} answered ${response.status()}`);
+        assert((await response.body()).toString("latin1").startsWith(magic), `${format} is not a ${format} file`);
+      }
+    });
+    await check("case interview starts", async () => {
+      await open("/interview");
+      await page.getByRole("button", { name: "Start the case" }).click();
+      await page.getByLabel("Your answer").waitFor();
     });
     await check("every main page opens", async () => {
       for (const path of ["/dashboard", "/jobs", "/applications", "/cv", "/interview", "/assessments", "/profile", "/settings/integrations"]) await open(path);

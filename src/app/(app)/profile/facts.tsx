@@ -19,6 +19,7 @@ function FactForm({ fact, onDone }: { fact?: CareerFact; onDone: () => void }) {
   const labels = FACT_KINDS[kind];
   return (
     <form
+      method="post"
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();

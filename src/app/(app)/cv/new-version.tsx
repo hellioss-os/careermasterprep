@@ -26,6 +26,7 @@ export function NewVersion({ primary, jobs, versions, files, factCount, job }: P
       </DialogTrigger>
       <DialogContent title="New CV version" description="Keep one version for each kind of role, or one for each job.">
         <form
+          method="post"
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();

@@ -26,6 +26,7 @@ export function MessageForm({ applicationId, today }: { applicationId: string; t
       </DialogTrigger>
       <DialogContent title="Add a message" description="MasterPrep is not connected to your inbox. Paste an email or chat here to keep it with this application.">
         <form
+          method="post"
           noValidate
           className="flex flex-col gap-4"
           onSubmit={(event) => {
