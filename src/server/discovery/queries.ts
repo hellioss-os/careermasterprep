@@ -134,7 +134,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
     }
     const requirements = { minYears, graduation, languages: (languages ?? []).map((language, i) => ({ language, text: languageTexts?.[i] ?? language, quote: "" })) } as unknown as StoredRequirements;
     if (filters.graduation === "fits" && graduationFit({ title, textKind, requirements }, person.graduationMonth, today).verdict === "does_not_fit") continue;
-    const posting: RankedPosting = { title, department, countries, sector: sectorOf({ adapter, board }), sponsorship: { status: sponsorship, evidence: (claims ?? []).map((claim) => ({ ...NOTHING, claim })) }, requirements, skills: skills ?? [], textKind };
+    const posting: RankedPosting = { title, department, countries, sector: sectorOf({ adapter, board }), sponsorship: { status: sponsorship, evidence: (claims ?? [""]).map((claim) => ({ ...NOTHING, claim })) }, requirements, skills: skills ?? [], textKind };
     // Thousands of vacancies share a few hundred combinations of what decides the group.
     const kind = `${countries.join()}|${sponsorship}|${claims?.join("|") ?? ""}|${minYears?.text ?? ""}|${minYears?.years ?? ""}|${graduation?.text ?? ""}|${textKind}`;
     let group = groups.get(kind);

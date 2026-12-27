@@ -48,7 +48,7 @@ export async function runSearches(queries: Pick<PlannedQuery, "query" | "recent"
         Object.assign(result, { ok: true, listed: answer.results.length, stored: kept.kept, closed: kept.closed });
         ids.push(...kept.ids);
         run.found += answer.results.length;
-        for (const key of ["kept", "added", "verified", "closed"] as const) run[key] += kept[key];
+        for (const key of ["added", "verified", "closed"] as const) run[key] += kept[key];
       } else {
         result.problem = answer.problem;
         final = FINAL.includes(answer.reason);
@@ -65,6 +65,8 @@ export async function runSearches(queries: Pick<PlannedQuery, "query" | "recent"
       break;
     }
   }
+  // Two searches often name the same vacancy.
+  run.kept = new Set(ids).size;
   if (ids.length || run.closed) await consolidate(ids.length ? ids : undefined);
   return run;
 }
