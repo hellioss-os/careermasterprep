@@ -10,6 +10,7 @@ import { listJobs, listJobSummaries } from "@/server/jobs/queries";
 import { FilterForm } from "./filter-form";
 import { JobList } from "./job-list";
 import { JobTabs } from "./job-tabs";
+import { excerptJobs } from "./posting";
 import { SelectionBar } from "./selection";
 
 export const metadata: Metadata = { title: "My jobs" };
@@ -28,7 +29,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const filters = readFilters(await searchParams);
   const { timeZone } = user.profile;
   const today = todayIn(timeZone);
-  const [rows, all] = await Promise.all([listJobs(user.id, filters, today), listJobSummaries(user.id)]);
+  const [rows, all, excerpts] = await Promise.all([listJobs(user.id, filters, today), listJobSummaries(user.id), excerptJobs(user.id)]);
   const add = (
     <Button asChild>
       <Link href="/jobs/new">Add a job</Link>
@@ -82,6 +83,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         <FilterForm key={`${filters.status} ${filters.q} ${filters.sort}`} filters={filters} />
         <JobList
           rows={rows}
+          excerpts={excerpts}
           today={today}
           timeZone={timeZone}
           title={filters.q ? `${plural(rows.length, "result")} for “${filters.q}”` : `${plural(rows.length, "job")} ${COUNTED[filters.status]}`}

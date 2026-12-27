@@ -4,6 +4,7 @@ import {
 } from "@/lib/domain/discovery";
 import { MARKETS, SPONSORSHIP_CLASS_LABELS, SPONSORSHIP_CLASSES, type Market } from "@/lib/domain/mobility";
 import { plural } from "@/lib/utils";
+import type { ExcerptFrom } from "../excerpt";
 
 /** In the order of the list. */
 export const GROUPS: Record<RecommendationGroup, { label: string; meaning: string }> = {
@@ -60,11 +61,11 @@ export function discoverHref(filters: DiscoverFilters, change: Partial<DiscoverF
   return params.size ? `/jobs/discover?${params}` : "/jobs/discover";
 }
 
-export type Chip = { label: string; href: string };
+export type Chip = { label: string; href: string; /** What taking it away changes. */ change: Partial<DiscoverFilters> };
 /** One for each choice the person made, with the address that takes only that one away. */
 export function activeFilters(filters: DiscoverFilters): Chip[] {
   const chips: Chip[] = [];
-  const add = (label: string, change: Partial<DiscoverFilters>) => chips.push({ label, href: discoverHref(filters, change) });
+  const add = (label: string, change: Partial<DiscoverFilters>) => chips.push({ label, href: discoverHref(filters, change), change });
   const without = <T,>(list: T[], gone: T) => list.filter((v) => v !== gone);
   if (filters.q) add(`Role: ${filters.q}`, { q: "" });
   if (filters.company) add(`Company: ${filters.company}`, { company: "" });
@@ -90,12 +91,14 @@ type Posting = Recommendation["posting"];
 export const checkedLine = (posting: Pick<Posting, "verification" | "verifiedAt" | "lastSeenAt">, today: string, timeZone: string) =>
   posting.verification === "verified" ? `Checked on the employer’s site, ${day(posting.verifiedAt ?? posting.lastSeenAt, today, timeZone)}` : "Found through search, not checked with the employer";
 
+const siteName = (platform: Platform) => (platform === "company" ? "the employer’s site" : PLATFORM_LABELS[platform]);
+
 /** The way to the vacancy: the employer's own page when it is known, otherwise the place that names it. */
 export function postingAction({ applyUrl, url, platform }: Pick<Posting, "applyUrl" | "url" | "platform">): { label: string; href: string } | null {
-  const own = applyUrl && webLink(applyUrl);
+  const own = applyUrl ? webLink(applyUrl) : null;
   if (own) return { label: "Apply on the employer’s site", href: own };
   const href = webLink(url);
-  return href && { label: `Open on ${platform === "company" ? "the employer’s site" : PLATFORM_LABELS[platform]}`, href };
+  return href ? { label: `Open on ${siteName(platform)}`, href } : null;
 }
 
 export type Place = { platform: Platform; href: string | null };
@@ -129,6 +132,16 @@ export function platformLine(platforms: Pick<PlatformStatus, "state">[]): string
     .filter(Boolean)
     .join(", ");
 }
+
+/** Until the platforms have reported, the employers do. */
+export function sourcesLine(platforms: Pick<PlatformStatus, "state">[], sources: Reading[]): string {
+  if (platforms.length) return platformLine(platforms);
+  const read = sources.filter((s) => s.checkedAt);
+  return read.length ? `${read.filter((s) => s.ok).length} of ${plural(read.length, "employer")} could be read` : "No source has been read yet";
+}
+
+/** Names an excerpt's own site, so the person knows where to copy the text from. */
+export const excerptFrom = ({ platform, url }: Pick<Posting, "platform" | "url">): ExcerptFrom => ({ site: siteName(platform), href: webLink(url) });
 
 type Reading = { ok: boolean; checkedAt: Date | null };
 /** Every source that was tried failed. One that was not tried yet says nothing. */

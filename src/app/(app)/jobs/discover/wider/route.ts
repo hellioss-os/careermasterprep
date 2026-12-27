@@ -3,6 +3,8 @@ import { getUser } from "@/lib/auth/user";
 import { MARKETS } from "@/lib/domain/mobility";
 import { searchWider } from "../source";
 
+export const maxDuration = 60;
+
 const input = z.object({ role: z.string().trim().min(2).max(100), country: z.string().refine((c) => Object.hasOwn(MARKETS, c)).nullable() });
 
 /** A search takes a while, and server actions run one after another. As a request of its own it does not hold up Save or Dismiss. */

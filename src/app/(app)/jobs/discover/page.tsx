@@ -5,16 +5,19 @@ import { EmptyState, Exhibit, Notice, PageHeader } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth/user";
 import { formatDateTime, todayIn } from "@/lib/dates";
 import type { RecommendationPage } from "@/lib/domain/discovery";
+import { MARKETS, type Market } from "@/lib/domain/mobility";
 import { missingForDiscovery } from "@/lib/profile/suggestions";
 import { plural } from "@/lib/utils";
 import { JobTabs } from "../job-tabs";
+import { excerptJobs } from "../posting";
 import { SelectionBar } from "../selection";
-import { DiscoverFilters } from "./filter-form";
+import { Filters } from "./filters";
 import { RefreshButton } from "./refresh-button";
 import { RoleGroup } from "./role-list";
 import { listRecommendations, nextRefreshAt, PAGE_SIZE } from "./source";
 import { AddOwn, SourcesPanel } from "./sources-panel";
-import { discoverHref, discoverTitle, GROUP_KEYS, isFiltered, noneAnswered, pageRange, readDiscoverFilters, type DiscoverFilters as DiscoverFiltersValue } from "./view";
+import { discoverHref, discoverTitle, GROUP_KEYS, isFiltered, noneAnswered, pageRange, readDiscoverFilters, type DiscoverFilters } from "./view";
+import { WiderSearch } from "./wider-search";
 
 export const metadata: Metadata = { title: "Discover jobs" };
 
@@ -26,70 +29,74 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
   const filters = readDiscoverFilters(await searchParams);
   const { timeZone, targetCountries } = user.profile;
   const ownCountries = !filters.everywhere && !filters.countries.length && targetCountries.length > 0;
-  const page = await listRecommendations(user, ownCountries ? { ...filters, countries: targetCountries } : filters);
+  const [page, excerpts] = await Promise.all([listRecommendations(user, ownCountries ? { ...filters, countries: targetCountries } : filters), excerptJobs(user.id)]);
   const { items, counts, refreshedAt, sources } = page;
   const missing = missingForDiscovery(user.profile);
   const groups = GROUP_KEYS.filter((g) => counts[g] > 0 && (filters.group === "all" || filters.group === g));
   const nextRun = nextRefreshAt(refreshedAt);
   const now = new Date();
+  const country = filters.countries.length === 1 ? filters.countries[0]! : null;
+  const refresh = (
+    <RefreshButton
+      lastRun={refreshedAt && formatDateTime(refreshedAt, timeZone)}
+      nextRun={nextRun && formatDateTime(nextRun, timeZone)}
+      wait={nextRun ? Math.max(0, nextRun.getTime() - now.getTime()) : 0}
+    />
+  );
+  // The key starts it afresh for other words, so an answer never stands next to a search it is not about.
+  const wider = <WiderSearch key={`${filters.q} ${country}`} role={filters.q} country={country} place={country && MARKETS[country as Market]} />;
 
   return (
     <>
       <JobTabs current="discover" />
-      <PageHeader
-        title={discoverTitle(page, filters, ownCountries)}
-        lead="Open roles from public job feeds. Each one links to the original posting."
-        actions={
-          <RefreshButton
-            lastRun={refreshedAt && formatDateTime(refreshedAt, timeZone)}
-            nextRun={nextRun && formatDateTime(nextRun, timeZone)}
-            wait={nextRun ? Math.max(0, nextRun.getTime() - now.getTime()) : 0}
-          />
-        }
-      />
+      <PageHeader title={discoverTitle(page, filters, ownCountries)} />
+      {items.length > 0 && noneAnswered(sources) && (
+        <Notice tone="warning" title="None of the employers could be read at the last check">
+          The roles below are from an earlier check and may have closed.
+        </Notice>
+      )}
+      <SourcesPanel page={page} timeZone={timeZone} refresh={refreshedAt && refresh} />
+      <Filters filters={filters} counts={counts} total={page.total} targets={targetCountries} hasGraduation={Boolean(user.profile.graduationMonth)} />
+      {filters.q && wider}
       {missing.length > 0 && (
-        <Notice title={`Your ${and.format(missing)} ${missing.length === 1 && !missing[0]!.endsWith("s") ? "is" : "are"} not set`}>
-          Without {missing.length === 1 ? "this" : "these"}, the order is less useful and more roles stay under “Not verified”.{" "}
+        <p className="text-sm text-text-muted">
+          Your {and.format(missing.length > 3 ? [...missing.slice(0, 2), `${missing.length - 2} more answers`] : missing)} {missing.length === 1 && !missing[0]!.endsWith("s") ? "is" : "are"} not set, so the order is less useful and more roles stay under “Not verified”.{" "}
           <Link href="/settings#goals" className={link}>
             Complete your profile
           </Link>
-        </Notice>
+        </p>
       )}
-      <SourceTrouble sources={sources} hasItems={items.length > 0} />
-      {(refreshedAt || page.total > 0) && <DiscoverFilters filters={filters} counts={counts} targets={targetCountries} />}
       {items.length > 0 ? (
         <>
           {groups.map((group) => {
             const own = items.filter((i) => i.group === group);
-            return <RoleGroup key={group} group={group} items={own} count={counts[group]} all={filters.group === "all" && own.length < counts[group] ? discoverHref(filters, { group }) : null} alone={own.length === items.length} today={todayIn(timeZone, now)} timeZone={timeZone} />;
+            return (
+              <RoleGroup
+                key={group}
+                group={group}
+                items={own}
+                count={counts[group]}
+                all={filters.group === "all" && own.length < counts[group] ? discoverHref(filters, { group }) : null}
+                alone={own.length === items.length}
+                today={todayIn(timeZone, now)}
+                timeZone={timeZone}
+                excerpts={excerpts}
+                order={filters.sort === "newest" ? "newest first" : "best fit first"}
+              />
+            );
           })}
           {filters.group !== "all" && <Pages filters={filters} shown={items.length} total={page.total} />}
         </>
       ) : (
-        <Empty page={page} filters={filters} />
+        <Empty page={page} filters={filters} refresh={refresh} />
       )}
+      {!filters.q && wider}
       <SelectionBar />
-      <SourcesPanel sources={sources} timeZone={timeZone} />
     </>
   );
 }
 
-function SourceTrouble({ sources, hasItems }: { sources: RecommendationPage["sources"]; hasItems: boolean }) {
-  const read = sources.filter((s) => s.checkedAt);
-  const failed = read.filter((s) => !s.ok).length;
-  if (!failed) return null;
-  const all = failed === read.length;
-  return (
-    <Notice tone="warning" title={all ? "None of the sources could be read at the last check" : `${failed} of ${read.length} sources could not be read at the last check`}>
-      {all ? (hasItems ? "The roles below are from an earlier check and may have closed." : "This says nothing about whether there are open roles. Try again later.") : "Roles from them may be missing or out of date."}{" "}
-      <a href="#sources" className={link}>
-        See which and why
-      </a>
-    </Notice>
-  );
-}
-
-function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverFiltersValue }) {
+function Empty({ page, filters, refresh }: { page: RecommendationPage; filters: DiscoverFilters; refresh: React.ReactNode }) {
   if (page.total > 0)
     return (
       <Exhibit title="Nothing on this page">
@@ -106,8 +113,8 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverF
   if (!page.refreshedAt)
     return (
       <Exhibit title="No vacancies yet">
-        <EmptyState title="The sources have not been read for the first time" action={<AddOwn />}>
-          Press “Check for new roles” above to read them. You can also add a role you found yourself.
+        <EmptyState title="The sources have not been read for the first time" action={<>{refresh}<AddOwn /></>}>
+          Press “Check for new roles” to read them. You can also add a role you found yourself.
         </EmptyState>
       </Exhibit>
     );
@@ -122,7 +129,7 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverF
             </Button>
           }
         >
-          Try another country, all countries, or a longer period.
+          Take a filter away, choose any country, or search wider when you have typed a role.
         </EmptyState>
       </Exhibit>
     );
@@ -137,7 +144,7 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverF
   return (
     <Exhibit title="No results">
       <EmptyState
-        title="The employers we read have no role like this open now"
+        title="The sources read so far have no role like this open now"
         action={
           <Button asChild variant="secondary">
             <Link href="/settings#goals">Change your goals</Link>
@@ -150,11 +157,11 @@ function Empty({ page, filters }: { page: RecommendationPage; filters: DiscoverF
   );
 }
 
-function Pages({ filters, shown, total }: { filters: DiscoverFiltersValue; shown: number; total: number }) {
+function Pages({ filters, shown, total }: { filters: DiscoverFilters; shown: number; total: number }) {
   const { from, to, pages } = pageRange({ page: filters.page, shown, total, size: PAGE_SIZE });
   return (
     <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-text-muted">{pages === 1 ? `All ${plural(total, "role")} shown` : `Roles ${from} to ${to} of ${total}, page ${filters.page} of ${pages}`}</p>
+      <p className="text-sm text-text-muted">{pages === 1 ? `${plural(total, "role")} shown` : `Roles ${from} to ${to} of ${total}, page ${filters.page} of ${pages}`}</p>
       {pages > 1 && (
         <div className="flex gap-2">
           {filters.page > 1 && (

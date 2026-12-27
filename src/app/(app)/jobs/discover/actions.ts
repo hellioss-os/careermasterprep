@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { userAction } from "@/lib/action";
 import type { CurrentUser } from "@/lib/auth/user";
-import { CV_TEMPLATES, type CvTemplate } from "@/lib/domain/preparation";
+import { CV_TEMPLATES, MAX_BATCH, type CvTemplate } from "@/lib/domain/preparation";
 import { UserError } from "@/lib/errors";
 import { jobName } from "@/lib/jobs/list";
 import { MAX_DESCRIPTION } from "@/lib/jobs/parse";
@@ -55,11 +55,12 @@ export const addFullText = userAction(vacancy.extend({ text: fullText }), async 
   return id;
 });
 
-/** Saves the vacancy and makes one CV for it from confirmed facts. */
-export const tailorRole = userAction(vacancy.extend({ template: z.enum(CV_TEMPLATES) }), async function tailorRole({ template, ...from }, user) {
+/** Saves the vacancy, with its full text when the person pasted it, and makes one CV for it from confirmed facts. */
+export const tailorRole = userAction(vacancy.extend({ template: z.enum(CV_TEMPLATES), text: fullText.optional() }), async function tailorRole({ template, text, ...from }, user) {
   // Before saving, so that a refusal leaves nothing behind.
   if (!(await countConfirmedFacts(user.id))) throw new UserError("You have no confirmed career facts yet. Confirm some on the Career facts page first.");
   const jobId = await jobFor(user, from);
+  if (text) await saveFullText(user, jobId, text);
   const job = await getOwnedJob(user.id, jobId);
   if (!job) throw new UserError("That job no longer exists.");
   const { cvVersionId } = await createTailoredCv({ id: user.id, email: user.email, timeZone: user.profile.timeZone, fullName: user.profile.fullName }, { jobId, name: jobName(job).slice(0, 100), template });
@@ -67,7 +68,23 @@ export const tailorRole = userAction(vacancy.extend({ template: z.enum(CV_TEMPLA
   return { jobId, cvVersionId };
 });
 
-/** Passed on as it is: prepareSelection checks the user, the input and who owns each job. */
-export async function prepareSelected(input: { postingIds: string[]; jobIds: string[]; template: CvTemplate; withCoverLetter: boolean }) {
-  return prepareSelection(input);
+const saveTexts = userAction(z.array(vacancy.extend({ text: fullText })).max(MAX_BATCH), async function saveTexts(texts, user) {
+  // One after another: the same role on two boards is one job, and the second has to find the first.
+  const saved: { from: string; jobId: string }[] = [];
+  for (const { text, ...from } of texts) {
+    const jobId = await jobFor(user, from);
+    await saveFullText(user, jobId, text);
+    saved.push({ from: from.id, jobId });
+  }
+  return saved;
+});
+
+type Chosen = { postingIds: string[]; jobIds: string[]; template: CvTemplate; withCoverLetter: boolean; texts: { kind: "posting" | "job"; id: string; text: string }[] };
+
+/** Stores the texts first, then hands the choice to prepareSelection, which checks the user, the input and who owns each job. */
+export async function prepareSelected({ texts, ...chosen }: Chosen): Promise<Awaited<ReturnType<typeof prepareSelection>>> {
+  if (!texts.length) return prepareSelection(chosen);
+  const saved = await saveTexts(texts);
+  if (!saved.ok) return { ok: false, error: saved.fieldErrors ? "One of the texts is still only an excerpt, or is too long. Paste the whole vacancy, or leave the field empty." : saved.error };
+  return prepareSelection({ ...chosen, postingIds: chosen.postingIds.filter((id) => !saved.data.some((s) => s.from === id)), jobIds: [...chosen.jobIds, ...saved.data.map((s) => s.jobId)] });
 }

@@ -7,19 +7,19 @@ import { readSponsorship } from "@/lib/discovery/sponsorship";
 import { PLATFORM_LABELS } from "@/lib/domain/discovery";
 import type { Sponsorship } from "@/lib/domain/mobility";
 import { UserError } from "@/lib/errors";
-import { webLink } from "./discover/view";
+import { excerptFrom, webLink } from "./discover/view";
 import { assessWithRules } from "@/server/jobs/core";
 import { getOwnedJob } from "@/server/jobs/queries";
-import { onlyExcerpt } from "./excerpt";
+import { onlyExcerpt, type ExcerptFrom } from "./excerpt";
 
 /** The person's jobs that hold only a search excerpt, so making a CV from them would be guesswork. */
-export async function excerptJobs(userId: string): Promise<Set<string>> {
+export async function excerptJobs(userId: string): Promise<Map<string, ExcerptFrom>> {
   const rows = await db()
-    .select({ id: jobs.id, source: jobs.source, description: jobs.description, textKind: postings.textKind, excerpt: postings.description })
+    .select({ id: jobs.id, source: jobs.source, description: jobs.description, textKind: postings.textKind, excerpt: postings.description, platform: postings.platform, url: postings.url })
     .from(jobs)
     .innerJoin(postings, eq(postings.id, jobs.postingId))
     .where(and(eq(jobs.userId, userId), isNotNull(jobs.postingId), eq(postings.textKind, "snippet")));
-  return new Set(rows.filter((r) => onlyExcerpt(r, { textKind: r.textKind, description: r.excerpt })).map((r) => r.id));
+  return new Map(rows.filter((r) => onlyExcerpt(r, { textKind: r.textKind, description: r.excerpt })).map((r) => [r.id, excerptFrom(r)]));
 }
 
 /** Every public record of one vacancy, the one that stands for it first. Empty for a job that did not come from the list. */
@@ -28,7 +28,7 @@ export async function recordsOf(postingId: string | null) {
   const lead = sql`(select coalesce(p.duplicate_of, p.id) from ${postings} p where p.id = ${postingId})`;
   return db()
     .select({
-      id: postings.id, platform: postings.platform, url: postings.url, applyUrl: postings.applyUrl, verification: postings.verification, verifiedAt: postings.verifiedAt, textKind: postings.textKind, description: postings.description,
+      id: postings.id, platform: postings.platform, via: postings.via, url: postings.url, applyUrl: postings.applyUrl, verification: postings.verification, verifiedAt: postings.verifiedAt, textKind: postings.textKind, description: postings.description,
       deadline: postings.deadline, closedAt: postings.closedAt, lastSeenAt: postings.lastSeenAt,
     })
     .from(postings)

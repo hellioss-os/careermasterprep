@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { SampleBadge } from "@/components/ui/badge";
+import { Badge, SampleBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Exhibit, Notice } from "@/components/ui/page";
 import { useAction } from "@/components/use-action";
@@ -9,6 +9,7 @@ import { daysBetween, formatDate, relativeDay, todayIn } from "@/lib/dates";
 import { jobName, type JobRow } from "@/lib/jobs/list";
 import { cn } from "@/lib/utils";
 import { dismiss, restore } from "@/server/jobs/actions";
+import type { ExcerptFrom } from "./excerpt";
 import { FitSummary } from "./fit-badge";
 import { SelectBox, useSelection } from "./selection";
 
@@ -26,7 +27,7 @@ const NotStated = () => <span className="text-text-muted">Not stated</span>;
 
 const SOURCES = { url: "Link", text: "Pasted text", manual: "By hand" };
 
-export function JobList({ rows, today, timeZone, title, source, empty }: { rows: JobRow[]; today: string; timeZone: string; title: string; source: string; empty: React.ReactNode }) {
+export function JobList({ rows, excerpts, today, timeZone, title, source, empty }: { rows: JobRow[]; /** Jobs that hold only a search excerpt. */ excerpts: ReadonlyMap<string, ExcerptFrom>; today: string; timeZone: string; title: string; source: string; empty: React.ReactNode }) {
   const [last, setLast] = useState<{ id: string; name: string } | null>(null);
   const undo = useAction(restore, () => setLast(null));
 
@@ -53,7 +54,7 @@ export function JobList({ rows, today, timeZone, title, source, empty }: { rows:
             </div>
             <ul className="divide-y divide-border [&_a]:scroll-mb-40 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40">
               {rows.map((job) => (
-                <Row key={job.id} job={job} today={today} timeZone={timeZone} onDismiss={() => setLast({ id: job.id, name: jobName(job) })} onRestore={() => setLast((l) => (l?.id === job.id ? null : l))} />
+                <Row key={job.id} job={job} excerpt={excerpts.get(job.id) ?? null} today={today} timeZone={timeZone} onDismiss={() => setLast({ id: job.id, name: jobName(job) })} onRestore={() => setLast((l) => (l?.id === job.id ? null : l))} />
               ))}
             </ul>
           </>
@@ -63,9 +64,9 @@ export function JobList({ rows, today, timeZone, title, source, empty }: { rows:
   );
 }
 
-function Row({ job, today, timeZone, onDismiss, onRestore }: { job: JobRow; today: string; timeZone: string; onDismiss: () => void; onRestore: () => void }) {
+function Row({ job, excerpt, today, timeZone, onDismiss, onRestore }: { job: JobRow; excerpt: ExcerptFrom | null; today: string; timeZone: string; onDismiss: () => void; onRestore: () => void }) {
   const { remove } = useSelection();
-  const item = { kind: "job" as const, id: job.id, name: jobName(job) };
+  const item = { kind: "job" as const, id: job.id, name: jobName(job), excerpt };
   const dismissing = useAction(dismiss, () => {
     remove(item);
     onDismiss();
@@ -85,6 +86,7 @@ function Row({ job, today, timeZone, onDismiss, onRestore }: { job: JobRow; toda
           <span className="flex flex-wrap items-center gap-2 text-sm">
             <span className={cn("min-w-0 break-words", !job.company && "text-text-muted")}>{job.company ?? "Company not stated"}</span>
             {job.isSample && <SampleBadge />}
+            {excerpt && <Badge tone="warning">Excerpt only</Badge>}
           </span>
         </div>
         <Cell label="Location">{job.location ?? <NotStated />}</Cell>
