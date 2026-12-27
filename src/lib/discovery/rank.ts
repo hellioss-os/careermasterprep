@@ -1,13 +1,14 @@
 import { graduateRoute } from "@/content/mobility";
 import type { FactInput } from "@/lib/ai/types";
-import type { RecommendationGroup } from "@/lib/domain/discovery";
+import type { RecommendationGroup, TextKind } from "@/lib/domain/discovery";
 import type { Evidence, Sponsorship } from "@/lib/domain/mobility";
 import type { Language, WorkAuthorization } from "@/lib/domain/profile";
 import { degreesIn, languageName } from "@/lib/jobs/requirements";
 import { SKILLS } from "@/lib/jobs/skills";
 import { normalise, windowAround } from "@/lib/jobs/text";
 import { countriesFromText, countryLabel, declaredCode, inCountry } from "./countries";
-import { careerStage, familiesOf, yearsAsked } from "./select";
+import { graduationWindow } from "./graduation";
+import { careerStage, familiesOf, yearsAsked, type Family } from "./select";
 import { COVERED_LANGUAGES } from "./rights";
 import { ALSO_ASKS_RIGHTS, rightsEvidence, UNREAD } from "./sponsorship";
 import type { Sector, StoredRequirements } from "./types";
@@ -36,6 +37,8 @@ export type RankedPosting = {
   requirements: Omit<StoredRequirements, "skills"> | null;
   /** Names of the skills the vacancy asks for, from the list the app knows. */
   skills: string[];
+  /** "snippet": only a few words of a search index are known, and they never rule a vacancy out. */
+  textKind?: TextKind;
 };
 export type Ranking = { group: RecommendationGroup; sponsorship: Sponsorship; reasons: string[]; relevance: number | null; relevanceReasons: string[] };
 
@@ -59,14 +62,8 @@ export function degreeCountries(facts: Seeker["facts"]): string[] {
   ];
 }
 
-function graduationWindow(requirements: RankedPosting["requirements"]) {
-  const g = requirements?.graduation;
-  if (!g || !required(g)) return null;
-  const from = /\bfrom (\d{4}-\d{2})/.exec(g.text)?.[1] ?? null;
-  const to = /\buntil (\d{4}-\d{2})/.exec(g.text)?.[1] ?? null;
-  return from || to ? { from, to, quote: g.quote } : null;
-}
-
+/** Said wherever the few words of a search index are all there is. */
+export const EXCERPT_NOTE = "Only a short excerpt from a search index is known. Open the vacancy and read all of it before you decide.";
 /** Entry-level posts often ask for a year or two, and count internships. More than that rules a person out. */
 const YEARS_WITHIN_REACH = 2;
 
@@ -77,14 +74,61 @@ function silence(language: string | null | undefined): string {
   return "The vacancy does not say whether it sponsors. Ask the employer.";
 }
 
-function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" | "sponsorship" | "reasons"> {
+type Prepared = {
+  /** What they declared, by country. */
+  declared: Map<string, WorkAuthorization["status"]>;
+  degrees: string[];
+  roles: { name: string; stems: string[]; families: Family[] }[];
+  countries: string[];
+  spoken: Set<string>;
+  skills: Set<string>;
+};
+const prepared = new WeakMap<Seeker, Prepared>();
+/** What only depends on the person, worked out once for thousands of vacancies. */
+function prepare(person: Seeker): Prepared {
+  const known = prepared.get(person);
+  if (known) return known;
+  const made: Prepared = {
+    declared: new Map(
+      person.workAuthorizations.flatMap((w) => {
+        const code = declaredCode(w.country);
+        return code ? [[code, w.status] as const] : [];
+      }),
+    ),
+    degrees: degreeCountries(person.facts),
+    roles: person.targetRoles.map((name) => ({ name, stems: stems(name), families: familiesOf(name) })),
+    countries: person.targetCountries.length ? person.targetCountries : [...new Set(person.targetLocations.flatMap((l) => declaredCode(l) ?? []))],
+    spoken: new Set(person.languages.map((l) => languageName(l.name))),
+    skills: new Set(SKILLS.filter((s) => person.facts.some((f) => (s.shown ?? s.asked).test(`${f.title}. ${f.detail}`))).map((s) => s.name)),
+  };
+  prepared.set(person, made);
+  return made;
+}
+
+type TitleFacts = { stems: Set<string>; byTitle: Family[]; early: boolean };
+const titles = new Map<string, TitleFacts>();
+/** The same titles come back with every request, and reading one takes many patterns. */
+function readTitle(title: string): TitleFacts {
+  let facts = titles.get(title);
+  if (!facts) {
+    if (titles.size >= 20_000) titles.clear();
+    facts = { stems: new Set(stems(title)), byTitle: familiesOf(title), early: careerStage(title, null) === "early" };
+    titles.set(title, facts);
+  }
+  return facts;
+}
+
+/** Years asked for beyond what they have. */
+export const yearsShort = (p: Pick<RankedPosting, "requirements">, person: Seeker): number => {
+  const years = p.requirements?.minYears;
+  return years && required(years) && person.experienceYears !== null ? Math.max(0, years.years - person.experienceYears) : 0;
+};
+export const outOfReach = (p: Pick<RankedPosting, "requirements">, person: Seeker) => yearsShort(p, person) > YEARS_WITHIN_REACH;
+
+export function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" | "sponsorship" | "reasons"> {
   const { countries } = p;
-  const declared = new Map(
-    person.workAuthorizations.flatMap((w) => {
-      const code = declaredCode(w.country);
-      return code ? [[code, w.status] as const] : [];
-    }),
-  );
+  const { declared, degrees } = prepare(person);
+  const excerptOnly = p.textKind === "snippet";
   /** Null when they have not said. */
   const may = (c: string) => (declared.has(c) ? declared.get(c) !== "needs_sponsorship" : null);
   const open = countries.length > 0 && countries.every((c) => may(c));
@@ -98,12 +142,13 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
 
   const no: string[] = [];
   const years = p.requirements?.minYears;
-  const short = years && required(years) && person.experienceYears !== null ? years.years - person.experienceYears : 0;
+  const short = yearsShort(p, person);
   const asks = short > 0 ? `It asks for ${years!.years} ${years!.years === 1 ? "year" : "years"} of experience and you gave ${person.experienceYears}.` : "";
   if (short > YEARS_WITHIN_REACH) no.push(`${asks} The vacancy says: ${quoted(years!.quote)}`);
   const window = graduationWindow(p.requirements);
-  if (window && person.graduationMonth && ((window.from && person.graduationMonth < window.from) || (window.to && person.graduationMonth > window.to))) {
-    no.push(`Your graduation in ${month(person.graduationMonth)} is outside the stated window. The vacancy says: ${quoted(window.quote)}`);
+  const outside = window && person.graduationMonth && ((window.from && person.graduationMonth < window.from) || (window.to && person.graduationMonth > window.to));
+  if (outside) {
+    no.push(`Your graduation in ${month(person.graduationMonth!)} is outside the stated window. The vacancy says: ${quoted(window.quote)}`);
   }
   if (rule === "citizens" || rule === "citizens_or_pr") {
     const who = rule === "citizens" ? "citizens" : "citizens or permanent residents";
@@ -114,7 +159,7 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   }
 
   // A graduate visa gives a right to work of its own, so it can matter where a right to work is asked for.
-  const route = (rule && rule !== "right_to_work") || sponsorship.status === "none" || sponsorship.status === "explicit" ? undefined : degreeCountries(person.facts).find((c) => countries.includes(c) && !may(c) && graduateRoute(c));
+  const route = (rule && rule !== "right_to_work") || sponsorship.status === "none" || sponsorship.status === "explicit" ? undefined : degrees.find((c) => countries.includes(c) && !may(c) && graduateRoute(c));
   const page = route && graduateRoute(route);
   if (route && page) {
     const evidence: Evidence = { claim: `${page.title} may apply to people with a degree from ${inCountry(route)}. ${page.description}`.slice(0, 300), excerpt: "", sourceName: page.publisher, sourceUrl: page.url, sourceDate: null, checkedOn: page.readOn, jurisdiction: route };
@@ -123,10 +168,10 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   if (lacking && p.sponsorship.status === "none") no.push(`It does not sponsor, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${quoted(words)}`);
   if (lacking && rule === "right_to_work" && !route) no.push(`It asks for an existing right to work, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${quoted(words)}`);
   if (lacking && rule === "clearance") no.push(`It asks for security clearance or years of residence, and you declared that you need sponsorship in ${places(countries, both)}. The vacancy says: ${asked}`);
-  if (no.length) return { group: "excluded", sponsorship, reasons: no };
+  if (no.length && !excerptOnly) return { group: "excluded", sponsorship, reasons: no };
 
-  const notes: string[] = [];
-  if (short > 0) notes.push(`${asks} Internships may count, so read its exact words: ${quoted(years!.quote)}`);
+  const notes: string[] = excerptOnly ? [EXCERPT_NOTE, ...no] : [];
+  if (short > 0 && !(excerptOnly && short > YEARS_WITHIN_REACH)) notes.push(`${asks} Internships may count, so read its exact words: ${quoted(years!.quote)}`);
   if (careerStage(p.title, yearsAsked(p.requirements)) === "unclear") notes.push("Neither the title nor the text says how senior it is. Check before you apply.");
   if (window && !person.graduationMonth) notes.push(`It gives a graduation window, and your profile has no graduation month. The vacancy says: ${quoted(window.quote)}`);
 
@@ -149,6 +194,7 @@ function placeInGroup(p: RankedPosting, person: Seeker): Pick<Ranking, "group" |
   else if (sponsorship.status === "possible") reasons.push(sponsorship.evidence.at(-1)!.claim);
   else if (sponsorship.status === "none") reasons.push(`It does not sponsor. The vacancy says: ${quoted(words)}`);
   else if (sponsorship.status === "authorization_required") reasons.push(`${sponsorship.evidence[0]!.claim} The vacancy says: ${quoted(words)}`);
+  else if (excerptOnly) reasons.push(...sponsorship.evidence.filter((e) => e.excerpt).map((e) => `${e.claim} It says: ${quoted(e.excerpt)}`));
   else if (words) reasons.push(`${sponsorship.evidence[0]!.claim} It says: ${quoted(words)}`);
   else reasons.push(silence(p.requirements?.writtenIn));
   // The register speaks for the employer and not for a line in the vacancy, so both are shown.
@@ -177,26 +223,27 @@ const SECTOR_WORDS: Record<Sector, RegExp> = {
   public: /public|government|non-?profit|ngo|development|policy|international organi/i,
 };
 
-function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance" | "relevanceReasons"> {
-  const wantedCountries = person.targetCountries.length ? person.targetCountries : [...new Set(person.targetLocations.flatMap((l) => declaredCode(l) ?? []))];
+export function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance" | "relevanceReasons"> {
+  const { roles, countries: wantedCountries, spoken, skills } = prepare(person);
   if (!person.targetRoles.length && !person.targetIndustries.length && !wantedCountries.length) {
     return { relevance: null, relevanceReasons: ["Set target roles, industries or countries in your profile to see how close this is."] };
   }
   const parts: [score: number, weight: number][] = [];
   const reasons: string[] = [];
-  const families = familiesOf(p.title, p.department);
+  const about = readTitle(p.title);
+  const families = about.byTitle.length ? about.byTitle : familiesOf(p.title, p.department);
 
   if (person.targetRoles.length) {
-    const title = new Set(stems(p.title));
-    const named = person.targetRoles.find((r) => stems(r).length > 0 && stems(r).every((w) => title.has(w)));
+    const title = about.stems;
+    const named = roles.find((r) => r.stems.length > 0 && r.stems.every((w) => title.has(w)))?.name;
     // "Analyst" alone says little. "Strategy" in "Strategy analyst" is what the person is after.
-    const close = person.targetRoles.find((r) => stems(r).some((w) => w !== "analys" && title.has(w)));
-    const alike = person.targetRoles.find((r) => familiesOf(r).some((f) => families.includes(f)));
-    const byTitle = familiesOf(p.title).length > 0;
+    const close = roles.find((r) => r.stems.some((w) => w !== "analys" && title.has(w)))?.name;
+    const alike = roles.find((r) => r.families.some((f) => families.includes(f)))?.name;
+    const byTitle = about.byTitle.length > 0;
     const match = named ? 100 : close ? 85 : alike ? (byTitle ? 55 : 40) : 0;
     // For someone starting out, a title that shows it is a first job is worth more than one that does not say.
     const starting = person.experienceYears !== null && person.experienceYears <= 2;
-    const early = careerStage(p.title, null) === "early";
+    const { early } = about;
     parts.push([starting && !early ? match * 0.8 : match, 45]);
     if (named) reasons.push(`The title names your target role ${named}.`);
     else if (close) reasons.push(`The title is close to your target role ${close}.`);
@@ -214,16 +261,16 @@ function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance
     parts.push([hit ? 100 : 0, 10]);
     if (hit) reasons.push(`The employer works in your target industry ${hit}.`);
   }
-  const asked = SKILLS.filter((s) => p.skills.some((name) => name.replace(" (preferred)", "") === s.name));
-  if (asked.length && person.facts.length) {
-    const shown = asked.filter((s) => person.facts.some((f) => (s.shown ?? s.asked).test(`${f.title}. ${f.detail}`)));
+  const names = p.skills.length && person.facts.length ? new Set(p.skills.map((name) => name.replace(" (preferred)", ""))) : null;
+  const asked = names ? SKILLS.filter((s) => names.has(s.name)) : [];
+  if (asked.length) {
+    const shown = asked.filter((s) => skills.has(s.name));
     parts.push([Math.round((100 * shown.length) / asked.length), 15]);
     reasons.push(shown.length ? `Your confirmed facts show ${shown.length} of the ${asked.length} skills it asks for: ${both.format(shown.slice(0, 5).map((s) => s.name))}${shown.length > 5 ? " and more" : ""}.` : `Your confirmed facts show none of the ${asked.length} skills it asks for.`);
   }
   const inText = (p.requirements?.languages ?? []).filter((l) => required(l));
   // "Analyst (Thai Speaker)" often says so nowhere else.
-  const spoken = new Set(person.languages.map((l) => languageName(l.name)));
-  const inTitle = [...p.title.matchAll(/(\p{L}+)[- ]speak(?:er|ers|ing)\b/giu)].map((m) => languageName(m[1]!)).filter((name) => !spoken.has(name) && !inText.some((l) => l.language.split(" or ").includes(name)));
+  const inTitle = !/speak/i.test(p.title) ? [] : [...p.title.matchAll(/(\p{L}+)[- ]speak(?:er|ers|ing)\b/giu)].map((m) => languageName(m[1]!)).filter((name) => !spoken.has(name) && !inText.some((l) => l.language.split(" or ").includes(name)));
   const languages = [...inText, ...inTitle.map((language) => ({ language, text: `${language} in the title` }))];
   if (languages.length && person.languages.length) {
     const missing = languages.filter((l) => !l.language.split(" or ").some((name) => spoken.has(name)));
