@@ -24,6 +24,7 @@ const workday = (host: string, board: string, company: string, sector: CareerSit
 export const CAREER_SITES: CareerSite[] = [
   // Consulting and advisory
   workday("pwc.wd3", "pwc", "PwC", "consulting", ["Global_Campus_Careers", "Global_Strategyand_Careers", "Global_Experienced_Careers"], { ukRegisterName: "PricewaterhouseCoopers LLP" }),
+  site("pwc-uk", "PwC UK", "consulting", ["https://jobs.pwc.co.uk/uk/en/sitemap.xml"], { country: "GB", ukRegisterName: "PricewaterhouseCoopers LLP" }),
   site("pwc-de", "PwC Germany", "consulting", ["https://jobs.pwc.de/de/en/sitemap.xml"]),
   site("ey", "EY", "consulting", ["https://careers.ey.com/sitemap.xml"], { ukRegisterName: "Ernst & Young" }),
   site("deloitte-sea", "Deloitte Southeast Asia", "consulting", ["https://jobs.sea.deloitte.com/sitemap.xml"]),
@@ -39,6 +40,7 @@ export const CAREER_SITES: CareerSite[] = [
   }),
   site("capgemini", "Capgemini", "consulting", ["https://careers.capgemini.com/sitemap.xml"], { ukRegisterName: "Capgemini UK PLC" }),
   workday("fticonsulting.wd108", "fti", "FTI Consulting", "consulting", ["FTIConsultingCareers", "CompassLexeconCareers"], { ukRegisterName: "FTI Consulting LLP" }),
+  workday("rsmaus.wd105", "rsm-au", "RSM Australia", "consulting", ["RSMCareers"]),
   site("wtw", "WTW", "consulting", ["https://careers.wtwco.com/sitemap.xml"], { pages: /\/jobs\/./ }),
   site("gartner", "Gartner", "research", ["https://jobs.gartner.com/sitemap.xml"], { pages: /\/jobs\/job\//, ukRegisterName: "Gartner UK Limited" }),
 
@@ -53,6 +55,7 @@ export const CAREER_SITES: CareerSite[] = [
   site("bat", "British American Tobacco", "consumer goods", ["https://careers.bat.com/sitemap.xml"], { ukRegisterName: "British American Tobacco Plc" }),
   site("colgate", "Colgate-Palmolive", "consumer goods", ["https://jobs.colgate.com/sitemap.xml"]),
   workday("coke.wd1", "coca-cola", "The Coca-Cola Company", "consumer goods", ["coca-cola-careers"]),
+  workday("pzcussons.wd3", "pz-cussons", "PZ Cussons", "consumer goods", ["CareersPZCussons"], { ukRegisterName: "PZ Cussons Plc" }),
   workday("diageo.wd3", "diageo", "Diageo", "consumer goods", ["Diageo_Careers"], { ukRegisterName: "Diageo plc" }),
   site("mondelez", "Mondelez International", "consumer goods", ["https://wd3.myworkdaysite.com/recruiting/mdlz/External/siteMap.xml"], { ukRegisterName: "Mondelez UK Limited" }),
   workday("kalbe.wd102", "kalbe", "Kalbe", "health", ["External"]),
@@ -78,6 +81,11 @@ export const CAREER_SITES: CareerSite[] = [
   workday("uobgroup.wd3", "uob", "UOB", "finance", ["UOBExternal"], { ukRegisterName: "United Overseas Bank Ltd" }),
   workday("cba.wd3", "commonwealth-bank", "Commonwealth Bank", "finance", ["CommBank_Careers", "Bankwest_Careers"], { ukRegisterName: "Commonwealth Bank of Australia" }),
   workday("mufgub.wd3", "mufg", "MUFG", "finance", ["MUFG-Careers"], { ukRegisterName: "MUFG Bank, Ltd." }),
+  workday("mizuhogroup.wd102", "mizuho", "Mizuho", "finance", ["External"], { ukRegisterName: "Mizuho Bank, Ltd." }),
+  workday("hl.wd1", "houlihan-lokey", "Houlihan Lokey", "finance", ["Campus", "Corporate", "Lateral"], { ukRegisterName: "HOULIHAN LOKEY UK LIMITED" }),
+  workday("blackstone.wd1", "blackstone", "Blackstone", "finance", ["Blackstone_Campus_Careers"], { ukRegisterName: "Blackstone Europe LLP" }),
+  workday("db.wd3", "deutsche-bank", "Deutsche Bank and DWS", "finance", ["DBWebsite", "DWSWebsite"]),
+  workday("sunlife.wd3", "sun-life", "Sun Life", "finance", ["Campus", "Experienced-Jobs"]),
   workday("ghr.wd1", "bank-of-america", "Bank of America", "finance", ["lateral-apac", "lateral-emea"], { ukRegisterName: "Bank of America, N.A." }),
   workday("lbg.wd3", "lloyds", "Lloyds Banking Group", "finance", ["LBG_Careers", "Undergraduate_careers", "Graduate_careers"], { ukRegisterName: "Lloyds Bank plc" }),
   workday("lseg.wd3", "lseg", "London Stock Exchange Group", "finance", ["Graduate_Careers", "Careers"], { ukRegisterName: "London Stock Exchange Group plc" }),
@@ -98,10 +106,13 @@ export const CAREER_SITES: CareerSite[] = [
   site("st-engineering", "ST Engineering", "engineering", ["https://careers.stengg.com/sitemap.xml"]),
   workday("rollsroyce.wd3", "rolls-royce", "Rolls-Royce", "engineering", ["Intern_Graduate", "professional"], { ukRegisterName: "Rolls-Royce plc" }),
   workday("keppel.wd3", "keppel", "Keppel", "engineering", ["KeppelCareers"]),
+  workday("surbanajurong.wd3", "surbana-jurong", "Surbana Jurong", "engineering", ["SJ_Careers"]),
+  workday("cw.wd1", "cushman-wakefield", "Cushman & Wakefield", null, ["External"], { ukRegisterName: "Cushman & Wakefield Debenham Tie Leung Limited" }),
   workday("capitaland.wd3", "capitaland", "CapitaLand", null, ["CapitaLandGroup", "CapitalandInvestmentCareers", "CapitaLandDevelopment"]),
 
   // Technology, telecoms, travel and logistics
   site("singtel", "Singtel", "technology", ["https://groupcareers.singtel.com/sitemap.xml"]),
+  site("optus", "Optus", "technology", ["https://careers.optus.com.au/sitemap-977247f2-en.xml"]),
   workday("telstra.wd3", "telstra", "Telstra", "technology", ["Telstra_Careers"]),
   workday("tiketdotcom.wd3", "tiket", "tiket.com", "technology", ["Tiket_Careers"]),
   workday("nttlimited.wd3", "ntt", "NTT DATA", "technology", ["NTT_Careers"]),
@@ -116,6 +127,8 @@ export const CAREER_SITES: CareerSite[] = [
   site("astrazeneca", "AstraZeneca", "health", ["https://careers.astrazeneca.com/sitemap.xml"], { brands: true, ukRegisterName: "AstraZeneca UK Limited" }),
   site("roche", "Roche", "health", ["https://careers.roche.com/global/en/sitemap_index.xml"], { ukRegisterName: "Roche Products Limited" }),
   workday("jj.wd5", "johnson-johnson", "Johnson & Johnson", "health", ["JJ"]),
+  workday("msd.wd5", "msd", "MSD", "health", ["SearchJobs"], { ukRegisterName: "Merck Sharp & Dohme (UK) Limited" }),
+  workday("iqvia.wd1", "iqvia", "IQVIA", "health", ["IQVIA"], { ukRegisterName: "IQVIA Limited" }),
   workday("novartis.wd3", "novartis", "Novartis", "health", ["Novartis_Careers"], { ukRegisterName: "Novartis Pharmaceuticals UK Ltd" }),
   workday("sanofi.wd3", "sanofi", "Sanofi", "health", ["SanofiCareers"]),
 ];
