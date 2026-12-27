@@ -250,3 +250,11 @@ export function withRegister(sponsorship: Sponsorship, entry: RegisterEntry | nu
     ],
   };
 }
+
+/** "Visa requires three days in the office" is about the employer of that name. It is written differently while the rules read it, and put back. */
+const NAMED_VISA = /\bVisa\b(?! (sponsor|requirement|status|holder|applica|support|waiver|type|restrict|category|process))/g;
+export function sponsorshipIn(company: string | null, description: string, source: PostingSource): Sponsorship {
+  if (company?.trim() !== "Visa") return readSponsorship(description, source);
+  const found = readSponsorship(description.replace(NAMED_VISA, "Vysa"), source);
+  return { ...found, evidence: found.evidence.map((e) => ({ ...e, excerpt: e.excerpt.replaceAll("Vysa", "Visa") })) };
+}

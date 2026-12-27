@@ -3,6 +3,7 @@ import { rankPosting, type Seeker } from "@/lib/discovery/rank";
 import { readSponsorship, rightsRule, UNREAD, withRegister } from "@/lib/discovery/sponsorship";
 import { textLanguage } from "@/lib/discovery/written-language";
 import { findRequirements, toStored } from "@/lib/jobs/requirements";
+import { readRights } from "@/lib/discovery/rights";
 
 const read = (text: string, countries = ["GB"]) =>
   readSponsorship(`About the role\nYou will work with clients.\n${text}`, { sourceName: "Test Board", url: "https://example.com/1", postedOn: "2026-12-01", checkedOn: "2026-12-26", countries });
@@ -150,4 +151,9 @@ describe("what the person is told", () => {
     expect(textLanguage("私たちは東京でコンサルタントを探しています。".repeat(10))).toBe("Japanese");
     expect(textLanguage("我们正在上海寻找一名顾问加入我们的团队。".repeat(10))).toBe("Chinese");
   });
+});
+
+it("does not take a rule for some people for a rule for everyone", () => {
+  expect(readRights("It is mandatory to be enrolled at a Dutch university (or EU-university for EU passport holders).")).toMatchObject({ kind: "unsettled" });
+  expect(readRights("UAE passport & Family book holder")).toMatchObject({ kind: "citizens" });
 });

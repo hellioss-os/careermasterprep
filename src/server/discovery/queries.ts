@@ -2,12 +2,13 @@ import "server-only";
 import { and, arrayOverlaps, desc, eq, exists, gte, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { BOARDS } from "@/content/sources/boards";
+import { CAREER_SITES } from "@/content/sources/careers";
 import { db, dismissedPostings, jobs, postings } from "@/db";
 import type { CurrentUser } from "@/lib/auth/user";
 import { todayIn } from "@/lib/dates";
 import { toCountryCode } from "@/lib/discovery/countries";
 import { graduationFit } from "@/lib/discovery/graduation";
-import { companySpellings } from "@/lib/discovery/identity";
+import { companySpellings, titleWithoutPlace } from "@/lib/discovery/identity";
 import { PAGE_SIZE, PREVIEW } from "@/lib/discovery/page";
 import { GROUP_ORDER, outOfReach, placeInGroup, rankPosting, relevanceOf, type RankedPosting, type Seeker } from "@/lib/discovery/rank";
 import type { Sector, StoredRequirements } from "@/lib/discovery/types";
@@ -25,13 +26,13 @@ const GONE_NOTE = "The employer’s own page for it is no longer open, so it may
 /** A vacancy that no reading has confirmed for this long may be gone, so it is not recommended. */
 const UNCONFIRMED_DAYS = 21;
 
-const sectors = new Map(BOARDS.map((b) => [`${b.adapter}/${b.board}`, b.sector]));
+const sectors = new Map([...BOARDS, ...CAREER_SITES].map((b) => [`${b.adapter}/${b.board}`, b.sector]));
 const sectorOf = (p: { adapter: string; board: string }): Sector | null => sectors.get(`${p.adapter}/${p.board}`) ?? null;
 
 export const listSources = async () => (await readStatus(new Date(Date.now() - UNCONFIRMED_DAYS * 86_400_000))).sources;
 
 /** One role an employer lists once for each city, or on two boards, is one line for the person. */
-const roleOf = (p: { title: string; company: string; countries: string[] }) => [p.company, p.title, p.countries.length > 1 ? [...p.countries].sort().join() : (p.countries[0] ?? "")].join("\n").toLowerCase();
+const roleOf = (p: { title: string; company: string; location: string | null; countries: string[] }) => [p.company, titleWithoutPlace(p.title, p.location), p.countries.length > 1 ? [...p.countries].sort().join() : (p.countries[0] ?? "")].join("\n").toLowerCase();
 
 function seeker({ profile }: CurrentUser, facts: Seeker["facts"]): Seeker {
   const { targetRoles, targetIndustries, targetLocations, targetCountries, nationality, workAuthorizations, languages, graduationMonth, experienceYears } = profile;
@@ -103,7 +104,7 @@ type Item = { id: string; ids: string[]; places: Set<string>; role: string; grou
 export async function listRecommendations(user: CurrentUser, filters: RecommendationFilters): Promise<RecommendationPage> {
   const today = todayIn(user.profile.timeZone);
   const vacancyOf = sql<string>`coalesce(${postings.duplicateOf}, ${postings.id})`;
-  const role = { title: postings.title, company: postings.company, countries: postings.countries };
+  const role = { title: postings.title, company: postings.company, location: postings.location, countries: postings.countries };
   const [rows, facts, saved, dismissed, status] = await Promise.all([
     readLight(matching(filters, today)),
     listConfirmedFacts(user.id),
@@ -122,7 +123,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
   const groups = new Map<string, RecommendationGroup>();
   const shown = new Map<string, Item>();
   for (const [id, title, company, location, countries, department, adapter, board, postedOn, textKind, verification, sponsorship, claims, minYears, graduation, languages, languageTexts, skills] of rows) {
-    const key = roleOf({ title, company, countries });
+    const key = roleOf({ title, company, location, countries });
     if (hidden.has(id) || hidden.has(key)) continue;
     const places = (location ?? "").split("; ").filter(Boolean);
     // Newest first, so the copy that stays is the most recent one. It names the places of the others.
@@ -196,7 +197,7 @@ async function describe(chosen: Item[], person: Seeker, today: string, savedAs: 
       alsoOn.push({ platform: o.platform, url: o.url, lastSeenAt: o.lastSeenAt });
     }
     return [{
-      posting: { ...posting, location: [...item.places].join("; ") || null },
+      posting: { ...posting, title: item.ids.length > 1 ? titleWithoutPlace(posting.title, posting.location) : posting.title, location: [...item.places].join("; ") || null },
       alsoOn,
       graduation: graduationFit({ title: posting.title, textKind: posting.textKind, requirements }, person.graduationMonth, today),
       ...ranking,

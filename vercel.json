@@ -7,8 +7,24 @@
   "ignoreCommand": "git log -1 --pretty=%s | grep -q '^\\[hold\\]'",
   "crons": [
     {
+      "path": "/api/cron/search",
+      "schedule": "17 19 * * *"
+    },
+    {
       "path": "/api/cron/refresh",
       "schedule": "17 20 * * *"
+    },
+    {
+      "path": "/api/cron/refresh?layer=careers&run=1",
+      "schedule": "17 21 * * *"
+    },
+    {
+      "path": "/api/cron/refresh?layer=careers&run=2",
+      "schedule": "17 22 * * *"
+    },
+    {
+      "path": "/api/cron/refresh?layer=careers&run=3",
+      "schedule": "17 23 * * *"
     }
   ]
 }

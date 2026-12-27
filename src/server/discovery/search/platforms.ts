@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, isNull, notLike, sql } from "drizzle-orm";
 import { BOARDS } from "@/content/sources/boards";
+import { CAREER_SITES } from "@/content/sources/careers";
 import { PLATFORM_ENTRIES } from "@/content/sources/platforms";
 import { db, postings, sourceChecks, syncLog } from "@/db";
 import { targetOf } from "@/lib/discovery/plan";
@@ -14,7 +15,7 @@ const countOpen = (since: Date) =>
   db().select({ platform: postings.platform, n: sql<number>`count(*)::int` }).from(postings).where(and(isNull(postings.closedAt), gte(postings.lastSeenAt, since))).groupBy(postings.platform);
 const readSearches = () =>
   db().select({ board: syncLog.board, ok: syncLog.ok, problem: syncLog.problem, at: syncLog.createdAt }).from(syncLog).where(and(eq(syncLog.adapter, "search"), notLike(syncLog.board, "person:%"))).orderBy(desc(syncLog.createdAt)).limit(150);
-const careerBoards = () => db().selectDistinct({ board: postings.board, platform: postings.platform }).from(postings).where(eq(postings.adapter, "careers"));
+const siteOf = new Map(CAREER_SITES.map((s) => [s.board, s.platform]));
 
 /** What concerns every search alike, whatever platform it was about. */
 const INDEX_DOWN = /did not accept the key|no credits/;
@@ -41,19 +42,17 @@ function ofReadings(readings: Reading[]): Pick<PlatformStatus, "state" | "checke
 
 /** Where every source stands, by employer and by platform. A failure shows only on the line it belongs to. */
 export async function readStatus(since: Date): Promise<{ sources: SourceStatus[]; platforms: PlatformStatus[]; refreshedAt: Date | null }> {
-  const [checks, open, searches, careers] = await Promise.all([db().select().from(sourceChecks), countOpen(since), readSearches(), careerBoards()]);
+  const [checks, open, searches] = await Promise.all([db().select().from(sourceChecks), countOpen(since), readSearches()]);
   const byBoard = new Map(checks.map((c) => [`${c.adapter}/${c.board}`, c]));
   const statusOf = (c: (typeof checks)[number]): SourceStatus => ({ adapter: c.adapter, board: c.board, company: c.company, ok: c.ok, problem: c.problem, openRoles: c.openRoles, checkedAt: c.checkedAt });
   const sources: SourceStatus[] = [
-    ...BOARDS.map(({ adapter, board, company }): SourceStatus => {
+    ...[...BOARDS, ...CAREER_SITES].map(({ adapter, board, company }): SourceStatus => {
       const check = byBoard.get(`${adapter}/${board}`);
       return check ? { ...statusOf(check), company } : { adapter, board, company, ok: false, problem: "Not read yet.", openRoles: 0, checkedAt: null };
     }),
-    ...checks.filter((c) => c.adapter === "careers" && c.company).map(statusOf),
   ];
 
   const openOn = new Map(open.map((o) => [o.platform, o.n]));
-  const siteOf = new Map(careers.map((c) => [c.board, c.platform]));
   const read = (keep: (c: (typeof checks)[number]) => boolean): Reading[] => checks.filter((c) => c.company && keep(c)).map((c) => ({ ok: c.ok, problem: c.problem, at: c.checkedAt }));
   const onList = new Set(BOARDS.map((b) => `${b.adapter}/${b.board}`));
   const platforms = PLATFORMS.map((platform): PlatformStatus => {
@@ -62,7 +61,7 @@ export async function readStatus(since: Date): Promise<{ sources: SourceStatus[]
       way === "search"
         ? ofIndex(platform, searches)
         : way === "careers"
-          ? ofReadings(read((c) => c.adapter === "careers" && (siteOf.get(c.board) ?? (/workday/i.test(c.board) ? "workday" : "company")) === platform))
+          ? ofReadings(read((c) => c.adapter === "careers" && siteOf.get(c.board) === platform))
           : ofReadings(read((c) => c.adapter === platform && onList.has(`${c.adapter}/${c.board}`)));
     return { platform, note, openRoles: openOn.get(platform) ?? 0, ...known };
   });

@@ -155,3 +155,13 @@ export function findLeaders(records: Vacancy[]): Map<string, string | null> {
   }
   return leaders;
 }
+
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "Management Consulting - Bristol" and "Management Consulting - Leeds" are one role in two cities. Only a place the vacancy itself names is taken off, and only from the end. */
+export function titleWithoutPlace(title: string, location: string | null): string {
+  for (const place of new Set((location ?? "").split(/[;,]/).map((p) => p.trim()).filter((p) => p.length >= 3))) {
+    const shorter = title.replace(new RegExp(`\\s*(?:[-–—|,]\\s*${escaped(place)}|\\(${escaped(place)}\\))\\s*$`, "i"), "").trim();
+    if (shorter && shorter !== title) return shorter;
+  }
+  return title;
+}

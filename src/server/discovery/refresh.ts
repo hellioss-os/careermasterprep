@@ -8,7 +8,7 @@ import { countriesOf } from "@/lib/discovery/countries";
 import { nextRefreshAt, REFRESH_PAUSE_MINUTES } from "@/lib/discovery/page";
 import { findRegisterFile, parseRegister, registerKey } from "@/lib/discovery/register";
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
-import { readSponsorship, withRegister, type Register } from "@/lib/discovery/sponsorship";
+import { sponsorshipIn, withRegister, type Register } from "@/lib/discovery/sponsorship";
 import type { Board, FeedPosting, StoredRequirements } from "@/lib/discovery/types";
 import type { FoundVia, Platform, SourceAdapter } from "@/lib/domain/discovery";
 import { textLanguage, withWrittenLanguage } from "@/lib/discovery/written-language";
@@ -216,14 +216,6 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   if (misses >= 3) return fail("The list was read, but the source stopped answering for single vacancies.");
   if (report.finished) await saveCheck(board, { ok: true, openRoles: rows.length });
   return report;
-}
-
-/** "Visa requires three days in the office" is about the employer of that name. It is written differently while the rules read it, and put back. */
-const NAMED_VISA = /\bVisa\b(?! (sponsor|requirement|status|holder|applica|support|waiver|type|restrict|category|process))/g;
-function sponsorshipIn(company: string, description: string, source: Parameters<typeof readSponsorship>[1]): Sponsorship {
-  if (company !== "Visa") return readSponsorship(description, source);
-  const found = readSponsorship(description.replace(NAMED_VISA, "Vysa"), source);
-  return { ...found, evidence: found.evidence.map((e) => ({ ...e, excerpt: e.excerpt.replaceAll("Vysa", "Visa") })) };
 }
 
 /** A vacancy whose full text was read, as it is stored. Null when the text asks for more experience than this app is about. */

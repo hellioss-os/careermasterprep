@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companyKey, companySpellings, findLeaders, titleKey, type Vacancy } from "@/lib/discovery/identity";
+import { companyKey, companySpellings, findLeaders, titleKey, type Vacancy, titleWithoutPlace } from "@/lib/discovery/identity";
 
 const at = (location: string | null, ...countries: string[]) => ({ location, countries });
 let n = 0;
@@ -76,4 +76,16 @@ describe("records of one vacancy", () => {
     expect(links([v({ rank: 0, open: false }), v({ rank: 3, open: false })])).toEqual([null, null]);
   });
   it("without a country are left alone", () => expect(links([v({ countries: [] }), v({ countries: [] })])).toEqual([null, null]));
+});
+
+describe("a title that ends with its place", () => {
+  it.each([
+    ["Entry Level - Management Consulting - Bristol", "Bristol, England, United Kingdom", "Entry Level - Management Consulting"],
+    ["Graduate Analyst (London)", "London", "Graduate Analyst"],
+    ["Project Analyst (2027), Jakarta", "Jakarta; Bandung", "Project Analyst (2027)"],
+    ["Business Analyst, Indonesia (2027)", "Jakarta", "Business Analyst, Indonesia (2027)"],
+    ["Bath Store Analyst", "Bath", "Bath Store Analyst"],
+    ["London", "London", "London"],
+    ["Analyst - York", null, "Analyst - York"],
+  ])("%s", (title, location, plain) => expect(titleWithoutPlace(title, location)).toBe(plain));
 });

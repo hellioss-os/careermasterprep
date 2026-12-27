@@ -241,11 +241,11 @@ describeDb("the search index", () => {
     expect((await list(first, { q: "graduate" })).items[0]).toMatchObject({ group: "excluded", graduation: { verdict: "does_not_fit", quote: "graduating in 2025" } });
   });
 
-  it("puts a verified record before an excerpt at equal fit", async () => {
+  it("puts a verified record before an excerpt with the same title", async () => {
     await ingest([{ query: "x", results: found([linkedin("Graduate Consultant")]) }]);
     await db().insert(postings).values({ adapter: "greenhouse", platform: "greenhouse", board: `test-${run}`, externalId: "v", title: "Graduate Consultant Trainee", company, location: "Singapore", countries: ["SG"], url: "https://example.com/v", postedOn: "2026-01-01", description: "Text.", dedupeKey: run, sponsorship: { status: "unknown", evidence: [] } });
     const page = await list(first);
-    expect(page.items.map((r) => [r.relevance, r.posting.verification])).toEqual([[100, "verified"], [100, "unverified"]]);
+    expect(page.items.map((r) => [r.relevance, r.posting.verification])).toEqual([[100, "verified"], [80, "unverified"]]);
     expect(page.items[1]!.reasons.join(" ")).toMatch(/Only a short excerpt/);
   });
 

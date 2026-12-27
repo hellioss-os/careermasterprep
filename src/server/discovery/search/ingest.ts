@@ -7,7 +7,7 @@ import { countriesOf } from "@/lib/discovery/countries";
 import { readResult, searchOnlyPlatform, type Drop, type Lead } from "@/lib/discovery/leads";
 import { readSnippet } from "@/lib/discovery/leads/snippet";
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
-import { readSponsorship } from "@/lib/discovery/sponsorship";
+import { sponsorshipIn } from "@/lib/discovery/sponsorship";
 import type { StoredRequirements } from "@/lib/discovery/types";
 import { textLanguage, withWrittenLanguage } from "@/lib/discovery/written-language";
 import { PLATFORM_LABELS, type Platform } from "@/lib/domain/discovery";
@@ -121,7 +121,7 @@ function pageRow(page: JobPage, url: string, platform: Platform, now: Date): Row
     verifiedAt: now,
     postedOn,
     deadline,
-    sponsorship: readSponsorship(description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url, postedOn, checkedOn: today, countries }),
+    sponsorship: sponsorshipIn(company, description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url, postedOn, checkedOn: today, countries }),
     requirements,
     dedupeKey: keyOf({ company, title, location }, url),
     lastSeenAt: now,

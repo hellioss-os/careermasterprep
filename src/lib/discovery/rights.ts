@@ -36,7 +36,7 @@ const DEMAND =
 const WISH =
   /\b(prefer\w*|desirable|advantage\w*|ideally|not essential|nice to have|(a|big|strong) plus|bonus|particularly interested|encouraged?|von Vorteil|wünschenswert|idealerweise|bevorzugt|gewenst|een pré|meriterande|souhaitée?|un (plus|atout))\b/iu;
 /** Asked of some people or for some roles. That settles nothing for this vacancy. */
-const SOMETIMES = /\b(some|certain) (of our )?(\w+ )?(roles|positions|projects)\b|\b(may|might) (need|be|require|matter|affect)\b|\bwhere (required|necessary|applicable|relevant)\b|\bif (required|necessary|you (possess|hold|have))\b|\bdepending on the (role|project)\b|\bgegebenenfalls\b/i;
+const SOMETIMES = /\b(some|certain) (of our )?(\w+ )?(roles|positions|projects)\b|\b(may|might) (need|be|require|matter|affect)\b|\bwhere (required|necessary|applicable|relevant)\b|\bif (required|necessary|you (possess|hold|have))\b|\bdepending on the (role|project)\b|\bfor (\w+[ -]){0,2}(passport|visa|permit) holders\b|\bgegebenenfalls\b/i;
 const HELP = /\b(support\w*|assist\w*|help|unterstütz\w*|hilfe|helfen|hulp|helpen|ondersteun\w*|hjälp\w*|aide|accompagn\w*|bantu\w*)\b/iu;
 
 const PASSPORT_OF = new RegExp(`\\b(${PEOPLE_OF}) passport\\b`, "i");
