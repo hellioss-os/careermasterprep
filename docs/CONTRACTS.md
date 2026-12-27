@@ -88,3 +88,20 @@ Frozen by the coordinator: `src/db/schema.ts`, `src/lib/domain/{mobility,discove
 - **Submitting.** The app opens the employer's page. Only the person sets `submitted`.
 - **Stages.** `prepared` means the documents are approved. It is not `submitted`.
 - **CV text.** Bullets and summaries may contain `**bold**`. Every check and every plain-text use strips the markers first.
+
+# Discovery revision additions
+Frozen by the coordinator: `src/db/schema.ts`, `drizzle/**`, `src/lib/domain/{discovery,mobility}.ts`, `src/lib/env.ts`, `vercel.json`. Read `docs/DISCOVERY_ARCHITECTURE.md` first.
+
+| Function | Owner | Used by |
+| --- | --- | --- |
+| `readJobPage(html, url): JobPage \| null` in `src/lib/discovery/job-page.ts`, pure | Careers | Search, for results on employers' sites |
+| `isAllowed(url, reader): Promise<boolean>` in `src/server/discovery/robots.ts` | Careers | everything that requests a page |
+| `storeRow` and `closeMissing` from `refresh.ts`, shared by all layers | Careers | Search |
+| `logSync(entry)` in `src/server/discovery/log.ts` | Careers | Search |
+| `consolidate(ids?)` in `src/server/discovery/consolidate.ts` | Search | after every refresh |
+| `listRecommendations`, `savePosting` with the new filters and fields | Search | Screens |
+| `searchWider({ role, country })`, a server action in `src/server/discovery/actions.ts` | Search | Screens |
+
+- A page is requested only when its site's `robots.txt` allows it and its host is not in `SEARCH_ONLY`.
+- "Integrated" is said only of a source whose whole path has run against the live source.
+- What a snippet does not say is unknown. Requirements, graduation and sponsorship from a snippet may confirm something, never rule something out.

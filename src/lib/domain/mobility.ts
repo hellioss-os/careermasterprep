@@ -4,13 +4,27 @@ import { z } from "zod";
 export const SPONSORSHIP_STATUSES = ["explicit", "possible", "none", "authorization_required", "graduate_route", "unknown"] as const;
 export type SponsorshipStatus = (typeof SPONSORSHIP_STATUSES)[number];
 export const SPONSORSHIP_LABELS: Record<SponsorshipStatus, { label: string; meaning: string }> = {
-  explicit: { label: "Sponsorship stated", meaning: "The vacancy itself says sponsorship is available." },
-  possible: { label: "Possible, not verified", meaning: "Something official or from the employer makes it plausible, but this vacancy does not promise it." },
+  explicit: { label: "Confirmed sponsorship", meaning: "The vacancy itself says sponsorship is available." },
+  possible: { label: "Potential sponsorship, unverified", meaning: "Something official or from the employer makes it plausible, but this vacancy does not promise it." },
   none: { label: "No sponsorship", meaning: "The vacancy says it does not sponsor." },
-  authorization_required: { label: "Work rights required", meaning: "The vacancy asks for citizenship or an existing right to work." },
-  graduate_route: { label: "Graduate route may apply", meaning: "A graduate visa in that country could cover it. It depends on where and when you graduate." },
-  unknown: { label: "Not stated", meaning: "Nothing found either way. Ask the employer." },
+  authorization_required: { label: "Existing work authorization required", meaning: "The vacancy asks for citizenship or an existing right to work." },
+  graduate_route: { label: "Unknown", meaning: "The vacancy does not say. A graduate visa in that country could cover it. It depends on where and when you graduate." },
+  unknown: { label: "Unknown", meaning: "Nothing found either way. Ask the employer." },
 };
+
+/** The five classes people see and filter by. */
+export const SPONSORSHIP_CLASSES = ["confirmed", "potential", "none", "authorization_required", "unknown"] as const;
+export type SponsorshipClass = (typeof SPONSORSHIP_CLASSES)[number];
+export const SPONSORSHIP_CLASS_LABELS: Record<SponsorshipClass, string> = {
+  confirmed: "Confirmed sponsorship",
+  potential: "Potential sponsorship, unverified",
+  none: "No sponsorship",
+  authorization_required: "Existing work authorization required",
+  unknown: "Unknown",
+};
+/** A graduate visa is a right of the person, not an offer by the employer, so it stays "unknown" with a note. */
+export const sponsorshipClass = (status: SponsorshipStatus): SponsorshipClass =>
+  status === "explicit" ? "confirmed" : status === "possible" ? "potential" : status === "graduate_route" ? "unknown" : status;
 
 /** One claim and where it comes from. Shown with its link, and never without one. */
 export const evidenceSchema = z.object({

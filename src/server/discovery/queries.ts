@@ -58,6 +58,14 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
         countries: postings.countries,
         url: postings.url,
         adapter: postings.adapter,
+        platform: postings.platform,
+        via: postings.via,
+        applyUrl: postings.applyUrl,
+        employmentType: postings.employmentType,
+        textKind: postings.textKind,
+        verification: postings.verification,
+        verifiedAt: postings.verifiedAt,
+        deadline: postings.deadline,
         board: postings.board,
         department: postings.department,
         postedOn: postings.postedOn,
@@ -96,7 +104,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
     }
     const ranking = rankPosting({ title: posting.title, department, countries: posting.countries, sector: sectors.get(`${posting.adapter}/${board}`) ?? null, sponsorship, requirements, skills: skills ?? [] }, person);
     if (isOld(posting.postedOn)) ranking.reasons.push(OLD_NOTE);
-    const item = { posting, ...ranking, savedJobId: savedAs.get(role) ?? null };
+    const item: Recommendation = { posting, alsoOn: [], graduation: { verdict: "not_stated", quote: null }, ...ranking, savedJobId: savedAs.get(role) ?? null };
     shown.set(role, item);
     all.push(item);
   }
@@ -111,5 +119,5 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
   const refreshedAt = sources.reduce<Date | null>((max, s) => (s.checkedAt && (!max || s.checkedAt > max) ? s.checkedAt : max), null);
   // Without a group chosen, the best of each. Choosing one shows all of it, page by page.
   const items = filters.group === "all" ? GROUP_ORDER.flatMap((g) => list.filter((r) => r.group === g).slice(0, PREVIEW)) : list.slice(start, start + PAGE_SIZE);
-  return { items, total: list.length, counts, refreshedAt, sources };
+  return { items, total: list.length, counts, refreshedAt, sources, platforms: [] };
 }

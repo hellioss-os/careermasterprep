@@ -13,9 +13,10 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { CvContent } from "@/lib/domain/cv";
-import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { FoundVia, Platform, SourceAdapter, TextKind, Verification } from "@/lib/domain/discovery";
 import type { Sponsorship } from "@/lib/domain/mobility";
 import type { CvTemplate, PreparationStatus } from "@/lib/domain/preparation";
 import type { FitDimension, FitGate, JobRequirements } from "@/lib/domain/fit";
@@ -246,19 +247,32 @@ export const postings = pgTable(
     countries: text("countries").array().notNull().default(sql`'{}'::text[]`),
     employmentType: text("employment_type"),
     department: text("department"),
+    /** Where it was found. */
     url: text("url").notNull(),
+    /** Where it is published, which people filter by. */
+    platform: text("platform").$type<Platform>().notNull().default("company"),
+    via: text("via").$type<FoundVia>().notNull().default("feed"),
+    /** The employer's own page to apply on. Null when only a job board is known. */
+    applyUrl: text("apply_url"),
     description: text("description").notNull(),
+    textKind: text("text_kind").$type<TextKind>().notNull().default("full"),
+    verification: text("verification").$type<Verification>().notNull().default("verified"),
+    /** When the employer's own page or feed last showed it open. */
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
     postedOn: date("posted_on"),
+    deadline: date("deadline"),
     sponsorship: jsonb("sponsorship").$type<Sponsorship>().notNull(),
     requirements: jsonb("requirements").$type<JobRequirements>(),
     /** Same company, title and place on two boards share this. */
     dedupeKey: text("dedupe_key").notNull(),
+    /** The record that stands for this vacancy when it is published in several places. Null when it is that record. */
+    duplicateOf: uuid("duplicate_of").references((): AnyPgColumn => postings.id, { onDelete: "set null" }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set when the feed stops listing it. */
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("postings_source_idx").on(t.adapter, t.board, t.externalId), index().on(t.closedAt, t.postedOn), index().on(t.dedupeKey)],
+  (t) => [uniqueIndex("postings_source_idx").on(t.adapter, t.board, t.externalId), index().on(t.closedAt, t.postedOn), index().on(t.dedupeKey), index().on(t.duplicateOf), index().on(t.platform)],
 );
 
 /** The latest reading of each board. */
@@ -274,6 +288,25 @@ export const sourceChecks = pgTable(
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.adapter, t.board] })],
+);
+
+/** Every reading of a source, kept for 30 days, so that failures can be traced. */
+export const syncLog = pgTable(
+  "sync_log",
+  {
+    id: id(),
+    adapter: text("adapter").$type<SourceAdapter>().notNull(),
+    /** The board, the employer's site, or the search query. */
+    board: text("board").notNull(),
+    ok: boolean("ok").notNull(),
+    problem: text("problem"),
+    listed: integer("listed").notNull().default(0),
+    stored: integer("stored").notNull().default(0),
+    closed: integer("closed").notNull().default(0),
+    tookMs: integer("took_ms").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.adapter, t.board, t.createdAt)],
 );
 
 export const dismissedPostings = pgTable(
@@ -514,6 +547,7 @@ export type JobFit = typeof jobFits.$inferSelect;
 export type CvVersion = typeof cvVersions.$inferSelect;
 export type CvRevision = typeof cvRevisions.$inferSelect;
 export type Posting = typeof postings.$inferSelect;
+export type SyncLogEntry = typeof syncLog.$inferSelect;
 export type SourceCheck = typeof sourceChecks.$inferSelect;
 export type PreparationBatch = typeof preparationBatches.$inferSelect;
 export type Preparation = typeof preparations.$inferSelect;

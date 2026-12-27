@@ -16,10 +16,15 @@ const schema = z.object({
   STORAGE_ACCESS_KEY_ID: optional,
   STORAGE_SECRET_ACCESS_KEY: optional,
   GEMINI_API_KEY: optional,
+  /** Search index used to find vacancies on job boards that do not let apps read them. */
+  FIRECRAWL_API_KEY: optional,
+  /** Only tests set this. */
+  FIRECRAWL_BASE_URL: optional,
   GEMINI_MODEL: optional,
   /** Tests point this at a local stand-in. Leave unset in real use. */
   GEMINI_BASE_URL: optional,
   AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).catch(50),
+  SEARCH_DAILY_LIMIT: z.coerce.number().int().min(1).max(500).catch(20),
 });
 
 let cached: z.infer<typeof schema> | undefined;

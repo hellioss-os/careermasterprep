@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
 import { discoverHref, discoverTitle, isFiltered, pageRange, readDiscoverFilters, webLink, type DiscoverFilters } from "@/app/(app)/jobs/discover/view";
+import { NO_FILTERS } from "@/lib/domain/discovery";
 
-const none: DiscoverFilters = { everywhere: false, countries: [], group: "all", q: "", days: null, page: 1 };
+const none: DiscoverFilters = { ...NO_FILTERS, everywhere: false };
 
 it("reads filters from the address and ignores what makes no sense", () => {
   expect(readDiscoverFilters({})).toEqual(none);
-  expect(readDiscoverFilters({ country: ["sg", "GB", "XX", "GB"], group: "sponsored", q: "  analyst\0 ", days: "14", page: "3" })).toEqual({ countries: ["SG", "GB"], group: "sponsored", q: "analyst", days: 14, page: 3, everywhere: false });
+  expect(readDiscoverFilters({ country: ["sg", "GB", "XX", "GB"], group: "sponsored", q: "  analyst\0 ", days: "14", page: "3" })).toEqual({ ...NO_FILTERS, countries: ["SG", "GB"], group: "sponsored", q: "analyst", days: 14, page: 3, everywhere: false });
   expect(readDiscoverFilters({ country: "all" })).toEqual({ ...none, everywhere: true });
   expect(discoverHref({ ...none, everywhere: true }, { days: 7 })).toBe("/jobs/discover?country=all&days=7");
   expect(readDiscoverFilters({ country: "constructor", group: "toString", days: "9999", page: "-2" })).toEqual(none);
@@ -13,7 +14,7 @@ it("reads filters from the address and ignores what makes no sense", () => {
 });
 
 it("writes an address that reads back the same, and starts at page 1 when a filter changes", () => {
-  const filters: DiscoverFilters = { everywhere: false, countries: ["SG", "GB"], group: "unverified", q: "ops & strategy", days: 7, page: 2 };
+  const filters: DiscoverFilters = { ...NO_FILTERS, everywhere: false, countries: ["SG", "GB"], group: "unverified", q: "ops & strategy", days: 7, page: 2 };
   const params = new URL(discoverHref(filters), "https://x.test").searchParams;
   expect(readDiscoverFilters({ country: params.getAll("country"), group: params.get("group")!, q: params.get("q")!, days: params.get("days")!, page: params.get("page")! })).toEqual(filters);
   expect(discoverHref(filters, { group: "sponsored" })).not.toContain("page=");

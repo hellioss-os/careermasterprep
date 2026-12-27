@@ -5,8 +5,11 @@ import type { Market } from "@/lib/domain/mobility";
 export const SECTORS = ["consulting", "technology", "finance", "consumer goods", "marketing", "logistics", "energy", "engineering", "health", "research", "public"] as const;
 export type Sector = (typeof SECTORS)[number];
 
+/** Systems with a documented feed. Employers' own sites and the search index are read in their own way. */
+export type FeedAdapter = Exclude<SourceAdapter, "careers" | "search">;
+
 export type Board = {
-  adapter: SourceAdapter;
+  adapter: FeedAdapter;
   /** The employer's own address on that system. */
   board: string;
   company: string;

@@ -1,4 +1,5 @@
 import type { RecommendationFilters, RecommendationGroup, RecommendationPage, SourceAdapter } from "@/lib/domain/discovery";
+import { NO_FILTERS } from "@/lib/domain/discovery";
 import { MARKETS } from "@/lib/domain/mobility";
 
 /** In the order of the list. */
@@ -10,7 +11,7 @@ export const GROUPS: Record<RecommendationGroup, { label: string; meaning: strin
 };
 export const GROUP_KEYS = Object.keys(GROUPS) as RecommendationGroup[];
 export const RECENCY = [7, 14, 30, 60];
-export const ADAPTER_NAMES: Record<SourceAdapter, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", arbeitnow: "Arbeitnow" };
+export const ADAPTER_NAMES: Record<SourceAdapter, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", arbeitnow: "Arbeitnow", careers: "its own website", search: "a search index" };
 
 /** No country chosen means the person's own target countries, unless they asked for all of them. */
 export type DiscoverFilters = RecommendationFilters & { everywhere: boolean };
@@ -22,6 +23,7 @@ export function readDiscoverFilters(params: Params): DiscoverFilters {
   const one = (key: string) => all(key)[0] ?? "";
   const countries = all("country").map((c) => c.toUpperCase());
   return {
+    ...NO_FILTERS,
     everywhere: countries.includes("ALL"),
     countries: [...new Set(countries)].filter((c) => Object.hasOwn(MARKETS, c)),
     group: GROUP_KEYS.find((g) => g === one("group")) ?? "all",

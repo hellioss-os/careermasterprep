@@ -1,11 +1,11 @@
 import type { Board, Sector } from "@/lib/discovery/types";
-import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { FeedAdapter } from "@/lib/discovery/types";
 import type { Market } from "@/lib/domain/mobility";
 
 const VERIFIED = "2026-12-26";
 
 const list =
-  (adapter: SourceAdapter) =>
+  (adapter: FeedAdapter) =>
   (board: string, company: string, sector: Sector | null, more: { ukRegisterName?: string; only?: Market[] } = {}): Board => ({ adapter, board, company, sector, verifiedOn: VERIFIED, ...more });
 const greenhouse = list("greenhouse");
 const lever = list("lever");

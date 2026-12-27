@@ -10,6 +10,8 @@ export const SUBMISSION_CAPABILITIES: Record<SourceAdapter, { name: string; enab
   ashby: { name: "Ashby", enabled: false, needs: "an application key that belongs to the employer" },
   smartrecruiters: { name: "SmartRecruiters", enabled: false, needs: "a partner agreement and the employer's consent" },
   arbeitnow: { name: "Arbeitnow", enabled: false, needs: "nothing we could use, because it only lists jobs" },
+  careers: { name: "the employer's own website", enabled: false, needs: "an agreement with each employer" },
+  search: { name: "a job board", enabled: false, needs: "an agreement with the job board" },
 };
 export const SYSTEMS = SOURCE_ADAPTERS.map((adapter) => ({ adapter, ...SUBMISSION_CAPABILITIES[adapter] }));
 

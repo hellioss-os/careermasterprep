@@ -6,6 +6,7 @@ import { createTailoredCv } from "@/server/cv/tailor";
 import { dismissPosting } from "@/server/discovery/core";
 import { listRecommendations } from "@/server/discovery/queries";
 import { createTestUser, describeDb } from "./helpers";
+import { NO_FILTERS } from "@/lib/domain/discovery";
 
 describeDb("from an uploaded CV and real postings to one CV", () => {
   let owner: Awaited<ReturnType<typeof createTestUser>>;
@@ -39,7 +40,7 @@ describeDb("from an uploaded CV and real postings to one CV", () => {
     const base = { adapter: "greenhouse" as const, board, title, company: "Test Co", countries: ["GB"], url: "https://example.com/1", description: "Work", postedOn: "2026-12-01", sponsorship: { status: "unknown" as const, evidence: [] } };
     const rows = await db().insert(postings).values(["London", "Leeds", "Bath"].map((location) => ({ ...base, externalId: location, location, dedupeKey: `${board} ${location}` }))).returning();
     const [profile] = await db().select().from(profiles).where(eq(profiles.userId, owner.id));
-    const list = () => listRecommendations({ id: owner.id, email: "a@example.com", profile: profile! } as Parameters<typeof listRecommendations>[0], { countries: [], group: "all", q: title, days: null, page: 1 });
+    const list = () => listRecommendations({ id: owner.id, email: "a@example.com", profile: profile! } as Parameters<typeof listRecommendations>[0], { ...NO_FILTERS, q: title });
     const { items, total } = await list();
     expect(total).toBe(1);
     expect(items[0]!.posting.location!.split("; ").sort()).toEqual(["Bath", "Leeds", "London"]);

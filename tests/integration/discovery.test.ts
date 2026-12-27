@@ -10,6 +10,7 @@ import { dismissPosting, savePosting } from "@/server/discovery/core";
 import { listRecommendations } from "@/server/discovery/queries";
 import { refreshSources, requestRefresh } from "@/server/discovery/refresh";
 import { createTestUser, describeDb } from "./helpers";
+import { NO_FILTERS } from "@/lib/domain/discovery";
 
 const run = crypto.randomUUID().slice(0, 8);
 const board = (name: string, more: Partial<Board> = {}): Board => ({ adapter: "greenhouse", board: `test-${run}-${name}`, company: `Testco ${run}`, sector: "consulting", verifiedOn: "2026-12-26", ...more });
@@ -29,7 +30,7 @@ const reader = { fetch: fakeFetch, sleep: async () => {}, pauseMs: 0 };
 const refresh = (boards: Board[], ms = 60_000) => refreshSources({ boards, until: Date.now() + ms, reader });
 const rowsOf = (b: Board) => db().select().from(postings).where(and(eq(postings.adapter, b.adapter), eq(postings.board, b.board))).orderBy(postings.externalId);
 const checkOf = async (b: Board) => (await db().select().from(sourceChecks).where(and(eq(sourceChecks.adapter, b.adapter), eq(sourceChecks.board, b.board))))[0];
-const all: RecommendationFilters = { countries: [], group: "all", q: run, days: null, page: 1 };
+const all: RecommendationFilters = { ...NO_FILTERS, q: run };
 
 describeDb("discovery", () => {
   let first: CurrentUser;

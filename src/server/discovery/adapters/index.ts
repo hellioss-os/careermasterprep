@@ -1,6 +1,5 @@
 import "server-only";
-import type { SourceAdapter } from "@/lib/domain/discovery";
-import type { Board, FeedResult } from "@/lib/discovery/types";
+import type { Board, FeedAdapter, FeedResult } from "@/lib/discovery/types";
 import { SourceProblem, type Reader } from "../http";
 import { arbeitnow } from "./arbeitnow";
 import { ashby } from "./ashby";
@@ -9,7 +8,7 @@ import { lever } from "./lever";
 import type { Adapter } from "./shared";
 import { smartrecruiters } from "./smartrecruiters";
 
-export const adapters: Record<SourceAdapter, Adapter> = { greenhouse, lever, ashby, smartrecruiters, arbeitnow };
+export const adapters: Record<FeedAdapter, Adapter> = { greenhouse, lever, ashby, smartrecruiters, arbeitnow };
 
 /** A board that fails is a result to show, not an error to throw. */
 export async function readBoard(board: Board, reader: Reader): Promise<FeedResult> {

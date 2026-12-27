@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { BOARDS } from "@/content/sources/boards";
 import { OFFICIAL_PAGES } from "@/content/mobility";
 import type { Board, FeedResult } from "@/lib/discovery/types";
-import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { FeedAdapter } from "@/lib/discovery/types";
 import { MARKETS } from "@/lib/domain/mobility";
 import { adapters, readBoard } from "@/server/discovery/adapters";
 import { createReader, type ReaderOptions } from "@/server/discovery/http";
 
-const board = (adapter: SourceAdapter, more: Partial<Board> = {}): Board => ({ adapter, board: "test-co", company: "Test Co", sector: null, verifiedOn: "2026-12-26", ...more });
+const board = (adapter: FeedAdapter, more: Partial<Board> = {}): Board => ({ adapter, board: "test-co", company: "Test Co", sector: null, verifiedOn: "2026-12-26", ...more });
 /** Answers from a table of address parts, in order of asking. */
 function served(answers: (unknown | Response)[]) {
   const asked: { url: string; headers: Headers }[] = [];
