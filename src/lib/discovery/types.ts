@@ -84,4 +84,6 @@ export type StoredRequirements = JobRequirements & {
   readOn?: string;
   /** The main language of the text. Null when it could not be told. */
   writtenIn?: string | null;
+  /** Fingerprint of the text, to tell one role in several cities from several roles with one title. */
+  textKey?: string | null;
 };

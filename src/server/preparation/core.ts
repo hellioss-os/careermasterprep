@@ -37,7 +37,7 @@ export async function createBatch(user: { id: string }, { postingIds, jobIds, te
         .leftJoin(jobs, and(eq(jobs.postingId, postings.id), eq(jobs.userId, user.id)))
         .where(and(inArray(postings.id, postingIds), isNotNull(postings.closedAt), isNull(jobs.id)))
     : [];
-  if (closed.length) throw new UserError(`The employer has taken this down since you opened the list: ${closed.map(jobName).join("; ")}. Remove it from your selection and try again.`);
+  if (closed.length) throw new UserError(`No longer listed since you opened this page: ${closed.map(jobName).join("; ")}. Remove it from your selection and try again.`);
   // One after another: the same role on two boards is one job, and the second has to find the first.
   const saved: string[] = [];
   for (const id of postingIds) saved.push(await posting.savePosting(user.id, id));

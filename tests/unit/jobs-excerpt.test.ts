@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { onlyExcerpt } from "@/app/(app)/jobs/excerpt";
+import { onlyExcerpt } from "@/lib/jobs/excerpt";
 
 const snippet = { textKind: "snippet" as const, description: "Analyst at Example. Apply now." };
 

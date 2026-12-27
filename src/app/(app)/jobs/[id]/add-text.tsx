@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Exhibit } from "@/components/ui/page";
 import { useAction } from "@/components/use-action";
 import { addFullText } from "../discover/actions";
-import type { ExcerptFrom } from "../excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 import { FullText, Problem } from "../full-text";
 
 export function AddText({ id, from }: { id: string; from: ExcerptFrom }) {

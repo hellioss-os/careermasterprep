@@ -6,6 +6,7 @@ import type { CurrentUser } from "@/lib/auth/user";
 import type { Board } from "@/lib/discovery/types";
 import type { RecommendationFilters } from "@/lib/domain/discovery";
 import { UserError } from "@/lib/errors";
+import { consolidate } from "@/server/discovery/consolidate";
 import { dismissPosting, savePosting } from "@/server/discovery/core";
 import { listRecommendations } from "@/server/discovery/queries";
 import { refreshSources, requestRefresh } from "@/server/discovery/refresh";
@@ -212,14 +213,15 @@ describeDb("discovery", () => {
     const title = (t: string) => `Graduate Consultant ${t} rec${run}`;
     feeds.set(b.board, {
       jobs: [
-        job(1, { title: title("A"), content: "<p>Visa sponsorship is available for this role.</p>" }),
-        job(2, { title: title("B"), content: "<p>We cannot sponsor visas for this role.</p>" }),
-        job(3, { title: title("C") }),
-        job(4, { title: title("D"), first_published: "2025-01-01T00:00:00Z", location: { name: "Dublin" } }),
+        job(1, { title: title("Retail"), content: "<p>Visa sponsorship is available for this role.</p>" }),
+        job(2, { title: title("Energy"), content: "<p>We cannot sponsor visas for this role.</p>" }),
+        job(3, { title: title("Health") }),
+        job(4, { title: title("Banking"), first_published: "2025-01-01T00:00:00Z", location: { name: "Dublin" } }),
       ],
     });
-    feeds.set(twin.board, { jobs: [job(9, { title: title("C") })] });
+    feeds.set(twin.board, { jobs: [job(9, { title: title("Health") })] });
     await refresh([b, twin]);
+    await consolidate([...(await rowsOf(b)), ...(await rowsOf(twin))].map((r) => r.id));
     const filters = { ...all, q: `rec${run}` };
     const page = await listRecommendations(first, filters);
     expect(page.total).toBe(4);
@@ -235,8 +237,8 @@ describeDb("discovery", () => {
     expect((await listRecommendations(first, { ...filters, group: "unverified", page: 2 })).items).toEqual([]);
     expect((await listRecommendations(first, { ...filters, q: `rec${run}%` })).total).toBe(0);
 
-    const c = page.items.find((r) => r.posting.title === title("C"))!.posting.id;
-    const cs = await db().select({ id: postings.id }).from(postings).where(eq(postings.title, title("C")));
+    const c = page.items.find((r) => r.posting.title === title("Health"))!.posting.id;
+    const cs = await db().select({ id: postings.id }).from(postings).where(eq(postings.title, title("Health")));
     const other = cs.find((r) => r.id !== c)!.id;
     const jobId = await savePosting(first.id, c);
     expect(await savePosting(first.id, c)).toBe(jobId);
@@ -245,7 +247,7 @@ describeDb("discovery", () => {
     expect(saved).toMatchObject({ userId: first.id, source: "url", postingId: c, status: "saved", company: `Testco ${run}`, postedOn: "2026-12-20", sponsorship: { status: "unknown" } });
     expect(saved!.requirements).not.toBeNull();
     expect(await db().select().from(jobFits).where(eq(jobFits.jobId, jobId))).toHaveLength(1);
-    const savedBy = async (who: CurrentUser) => (await listRecommendations(who, filters)).items.find((r) => r.posting.title === title("C"))?.savedJobId;
+    const savedBy = async (who: CurrentUser) => (await listRecommendations(who, filters)).items.find((r) => r.posting.title === title("Health"))?.savedJobId;
     expect(await savedBy(first)).toBe(jobId);
     expect(await savedBy(second)).toBeNull();
     const theirs = await savePosting(second.id, c);

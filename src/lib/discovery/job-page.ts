@@ -22,6 +22,10 @@ const FILLED_IN_DAYS = 180;
 export const statedDeadline = ({ postedOn, deadline }: Pick<JobPage, "postedOn" | "deadline">): string | null =>
   deadline && postedOn && daysBetween(postedOn, deadline) >= FILLED_IN_DAYS ? null : deadline;
 
+/** "…until 11:59:59PM on the day BEFORE the listed job posting end date." */
+const DAY_BEFORE = /\bon the day before the (listed )?(job )?posting end date\b/i;
+const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 const LEAST_TEXT = 120;
 const MAX_PLACES = 12;
 /** What sites write when the page is still there and the vacancy is not. */
@@ -52,10 +56,25 @@ export function readJobPage(html: string, url: string): JobPage | null {
     employmentType: draft.employmentType,
     department: stated(list(posting.occupationalCategory).filter((v) => typeof v === "string").join(", ")),
     postedOn: draft.postedOn,
-    deadline: draft.deadline,
-    description: draft.description,
+    deadline: draft.deadline && DAY_BEFORE.test(page.text + draft.description) ? dayBefore(draft.deadline) : draft.deadline,
+    description: inLines(draft.description),
     url,
   };
+}
+
+/** True when a page says in words that its vacancy is over. A page that says nothing, or shows a challenge, does not. */
+export const saysExpired = (html: string): boolean => EXPIRED.test(readHtml(html).text.slice(0, 2000));
+
+const HEADINGS =
+  "(?:Key |Main |Minimum |Basic |Preferred |Required |Desired |Core |Your |Job )?(?:Responsibilities|Requirements|Qualifications|Accountabilities|Duties|Competencies)|What (?:You|you)(?:['’]ll| Will| will| Need| need| Bring| bring)|Who (?:You|you) (?:Are|are)|About (?:Us|us|You|you|The Role|the role|the team)|Skills and Experience|Job Description|Travel Requirements|Available for Work Visa Sponsorship|Job Posting End Date|Work Requirements";
+/** Some systems publish a whole vacancy as one line. The rules, and the reader, need to see where a part begins. */
+export function inLines(text: string): string {
+  if (text.length < 600 || (text.match(/\n/g)?.length ?? 0) * 700 > text.length) return text;
+  return text
+    .replace(/[ \t]+[•●▪◦‣·][ \t]*/g, "\n- ")
+    .replace(/([.:;])[ \t]*[•●▪◦‣·*][ \t]+/g, "$1\n- ")
+    .replace(new RegExp(`[ \\t]+((?:${HEADINGS})\\b)`, "g"), "\n$1")
+    .replace(/([a-z\d)%][.!?])(?=[A-Z][a-z])/g, "$1\n");
 }
 
 /** A page can mark its title twice, once for wide and once for narrow screens, and its text in several parts. */
@@ -70,7 +89,8 @@ const part = (value: unknown) => {
   return text && !/^(unavailable|other|various|multiple locations)$/i.test(text) ? text : null;
 };
 /** "Issy-les-Moulineaux, FR, 92130": place, region when there is one, country, postcode when there is one. */
-const COUNTRY_LAST = /,\s*([A-Z]{2,3})(?:,\s*[\w -]*\d[\w -]*)?$/;
+/** Also "SG, 048583", where the country is all there is before the postcode. */
+const COUNTRY_LAST = /(?:^|,\s*)([A-Z]{2,3})(?:,\s*[\w -]*\d[\w -]*)?$/;
 const THREE_LETTERS: Record<string, string> = Object.fromEntries(
   "IDN ID,SGP SG,MYS MY,GBR GB,IRL IE,DEU DE,NLD NL,FRA FR,ESP ES,ITA IT,BEL BE,SWE SE,DNK DK,FIN FI,POL PL,PRT PT,AUT AT,CZE CZ,LUX LU,CHE CH,AUS AU,NZL NZ,JPN JP,HKG HK,ARE AE,CAN CA,USA US,CHN CN,IND IN,PHL PH,THA TH,VNM VN,TWN TW,KOR KR"
     .split(",")

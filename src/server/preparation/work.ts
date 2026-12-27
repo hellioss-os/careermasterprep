@@ -58,7 +58,7 @@ export async function prepareNext(user: CurrentUser, batchId: string): Promise<S
     const closedAt = posting?.closedAt ?? null;
     const why = against({ failedGates: failed.length, closedAt, anywayAt: attempts.anywayAt });
     if (why && !claim.cvVersionId) {
-      return await end("needs_review", `${NOTHING_MADE}, because ${why === "closed" ? `the employer took it down on ${formatDate(todayIn(user.profile.timeZone, closedAt!))}` : "the posting rules you out as stated"}.`);
+      return await end("needs_review", `${NOTHING_MADE}, because ${why === "closed" ? `it was no longer listed when checked on ${formatDate(todayIn(user.profile.timeZone, closedAt!))}` : "the posting rules you out as stated"}.`);
     }
 
     const applicationId = await startApplication(user.id, { id: claim.jobId });

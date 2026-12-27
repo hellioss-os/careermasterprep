@@ -55,7 +55,9 @@ const closed = (text: string) => (text.lastIndexOf("(") > text.lastIndexOf(")") 
  * The words as one of the texts writes them. Where a text has only some of them in a row, its writing is used for those
  * and the rest comes from the address, so "Strategy and Execution (2027 ..." still becomes the whole title.
  */
-export function restore(words: string[], texts: string[]): { text: string; seen: boolean } {
+const MOST_WORDS = 40;
+export function restore(all: string[], texts: string[]): { text: string; seen: boolean } {
+  const words = all.slice(0, MOST_WORDS);
   for (const text of texts) {
     const whole = writtenAs(words, text);
     if (whole) return { text: oneLine(whole.text), seen: true };

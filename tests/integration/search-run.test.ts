@@ -11,10 +11,11 @@ vi.mock("@/lib/env", async (original) => {
 const { db, jobs, postings, profiles, syncLog } = await import("@/db");
 const { NO_FILTERS } = await import("@/lib/domain/discovery");
 const { consolidate } = await import("@/server/discovery/consolidate");
-const { dismissPosting, savePosting } = await import("@/server/discovery/core");
+const { dismissPosting, fillExcerpts, savePosting } = await import("@/server/discovery/core");
 const { createReader } = await import("@/server/discovery/http");
 const { listRecommendations } = await import("@/server/discovery/queries");
 const { closeOldLeads, ingest, recheckPages } = await import("@/server/discovery/search/ingest");
+const { claimPerson } = await import("@/server/discovery/search/budget");
 const { runSearches, searchFor } = await import("@/server/discovery/search/run");
 const { GET } = await import("@/app/api/cron/search/route");
 const { createTestUser, describeDb } = await import("./helpers");
@@ -249,6 +250,68 @@ describeDb("the search index", () => {
     expect(page.items[1]!.reasons.join(" ")).toMatch(/Only a short excerpt/);
   });
 
+  const own = (key: string, more: object = {}) => ({ adapter: "careers" as const, platform: "company" as const, via: "sitemap" as const, textKind: "full" as const, verification: "verified" as const, verifiedAt: new Date(), board: `test-${run}`, externalId: key, title: "Intern, Finance", company, location: "Capital Tower, Singapore", countries: ["SG"], url: `https://example.com/${run}/${key}`, postedOn: "2026-12-20", description: `Text of ${key}.`, dedupeKey: `${run}-finance`, sponsorship: { status: "unknown" as const, evidence: [] }, ...more });
+  const keyed = (textKey: string) => ({ requirements: { skills: [], languages: [], degree: null, graduation: null, minYears: null, workAuthorization: null, sponsorship: null, textKey } as never });
+
+  it("joins one role in several cities, never two roles with one title", async () => {
+    const [a, b, c] = await db()
+      .insert(postings)
+      .values([own("a", keyed("0000000000000000")), own("b", { ...keyed("0000000000000001"), location: "Bristol, Singapore", dedupeKey: `${run}-b`, postedOn: "2026-12-19" }), own("c", { ...keyed("ffffffffffffffff"), postedOn: "2026-12-18" })])
+      .returning({ id: postings.id });
+    const page = await list(first, { sort: "newest" });
+    expect(page.total).toBe(2);
+    expect(page.items.map((r) => [r.posting.id, r.posting.location, r.otherPlaces])).toEqual([
+      [a!.id, "Capital Tower, Singapore", [{ place: "Bristol, Singapore", url: `https://example.com/${run}/b` }]],
+      [c!.id, "Capital Tower, Singapore", []],
+    ]);
+    // The one with another text is saved as itself, not as the first.
+    const jobA = await savePosting(first.id, a!.id);
+    const jobC = await savePosting(first.id, c!.id);
+    expect(jobC).not.toBe(jobA);
+    expect((await db().select().from(jobs).where(eq(jobs.id, jobC)))[0]).toMatchObject({ description: "Text of c.", url: `https://example.com/${run}/c` });
+    await dismissPosting(second.id, b!.id);
+    expect((await list(second)).items.map((r) => r.posting.id)).toEqual([c!.id]);
+  });
+
+  it("puts the employer's text into a job that was saved from an excerpt, and leaves pasted text alone", async () => {
+    const leads = [linkedin("Intern, Finance", { excerpt: "Work with the finance team in Capital Tower, Singapore." })];
+    await consolidate((await ingest([{ query: "x", results: found(leads) }])).ids);
+    const lead = (await mine())[0]!;
+    const [mineId, theirsId] = [await savePosting(first.id, lead.id), await savePosting(second.id, lead.id)];
+    await db().update(jobs).set({ description: "The text I pasted.", source: "text" }).where(eq(jobs.id, theirsId));
+    const [full] = await db().insert(postings).values(own("full", { location: lead.location, deadline: "2099-01-31", description: `At least 3 years of experience required. ${"You will prepare reports. ".repeat(20)}` })).returning({ id: postings.id });
+    await consolidate([full!.id]);
+    expect((await db().select().from(postings).where(eq(postings.id, lead.id)))[0]!.duplicateOf).toBe(full!.id);
+    await fillExcerpts();
+    const [job] = await db().select().from(jobs).where(eq(jobs.id, mineId));
+    expect(job).toMatchObject({ deadline: "2099-01-31", description: expect.stringMatching(/^At least 3 years/), requirements: { minYears: { years: 3 } } });
+    expect((await db().select().from(jobs).where(eq(jobs.id, theirsId)))[0]).toMatchObject({ description: "The text I pasted." });
+  });
+
+  it("drops a site that repeats an employer's vacancy under its own name", async () => {
+    await db().insert(postings).values(own("orig", { title: `Global Markets Strategic Analytics Graduate Programme ${run}` }));
+    const copy = linkedin(`Global Markets Strategic Analytics Graduate Programme ${run}`, { employer: `test-${run} Repeater` });
+    const same = linkedin(`Global Markets Strategic Analytics Graduate Programme ${run}`);
+    expect(await ingest([{ query: "x", results: found([copy, same]) }])).toMatchObject({ kept: 1, dropped: { no_employer: 1 } });
+  });
+
+  it("finds a short name as a whole word only", async () => {
+    await db().insert(postings).values([own("k", { title: `Analyst ${run}`, company: `${company} Kearney` }), own("e", { title: `Analyst ${run}`, company: `${company} EY` })]);
+    expect((await list(first, { company: "EY", q: run })).items.map((r) => r.posting.company)).toEqual([`${company} EY`]);
+    expect((await list(first, { company: "kearn", q: run })).total).toBe(1);
+  });
+
+  it("leaves half of the searches to the daily plan, however many people ask", async () => {
+    const people = await db().$count(syncLog, and(eq(syncLog.adapter, "search"), like(syncLog.board, "person:%"), gte(syncLog.createdAt, new Date(Date.now() - 86_400_000))));
+    // Half of these, at three for each request, is one request more than people have made.
+    settings.SEARCH_DAILY_LIMIT = (people + 1) * 6;
+    const before = new Date();
+    const id = await claimPerson(crypto.randomUUID());
+    expect(id).not.toBeNull();
+    expect(await claimPerson(crypto.randomUUID())).toBeNull();
+    await db().delete(syncLog).where(and(eq(syncLog.id, id!), gte(syncLog.createdAt, new Date(before.getTime() - 60_000))));
+  });
+
   it("hides a lead after three weeks and closes it after 45 days", async () => {
     await ingest([{ query: "x", results: found([linkedin(`Graduate Analyst ${run}`)]) }]);
     expect((await list(first)).total).toBe(1);
@@ -262,14 +325,14 @@ describeDb("the search index", () => {
     expect((await mine())[0]!.closedAt).not.toBeNull();
   });
 
-  it("searches one person's own words, five times a day, and gives back a try that failed", async () => {
+  it("searches one person's own words, a few times a day, and counts a try that failed", async () => {
     const input = { role: `test-${run} analyst`, country: "SG" };
     answers = [{ status: 401, body: "{}" }];
     expect(await searchFor(first, input, { reader: reader() })).toMatchObject({ status: "failed", message: expect.not.stringContaining("not-a-real-key") });
     answers = [{ status: 200, web: [linkedin(`Graduate Analyst ${run}`)] }];
     const results = [];
-    for (let i = 0; i < 6; i++) results.push(await searchFor(first, input, { reader: reader() }));
-    expect(results.map((r) => r.status)).toEqual(["done", "done", "done", "done", "done", "limited"]);
+    for (let i = 0; i < 3; i++) results.push(await searchFor(first, input, { reader: reader() }));
+    expect(results.map((r) => r.status)).toEqual(["done", "done", "limited"]);
     expect(results[0]).toEqual({ status: "done", found: 1, added: 1 });
     expect((await searchFor(second, input, { reader: reader() })).status).toBe("done");
     expect(asked[1]!.query).toBe(`site:sg.linkedin.com/jobs/view test-${run} analyst Singapore`);

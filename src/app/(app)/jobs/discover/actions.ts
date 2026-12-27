@@ -9,7 +9,7 @@ import { jobName } from "@/lib/jobs/list";
 import { MAX_DESCRIPTION } from "@/lib/jobs/parse";
 import { tidyParagraphs } from "@/lib/jobs/text";
 import { countConfirmedFacts, getOwnedJob } from "@/server/jobs/queries";
-import { LEAST_FULL_TEXT } from "../excerpt";
+import { LEAST_FULL_TEXT } from "@/lib/jobs/excerpt";
 import { saveFullText } from "../posting";
 import { createTailoredCv, dismissPosting, prepareSelection, requestRefresh, savePosting, undoDismissPosting } from "./source";
 

@@ -1,6 +1,7 @@
 import { cronAnswer, refuseStranger } from "@/server/cron";
 import { refreshCareers } from "@/server/discovery/careers";
 import { consolidate } from "@/server/discovery/consolidate";
+import { fillExcerpts } from "@/server/discovery/core";
 import { refreshSources } from "@/server/discovery/refresh";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +21,14 @@ export async function GET(request: Request) {
   if (layer === "feeds") {
     const { boards, waiting, registerDate } = await refreshSources({ until });
     await consolidate();
+    await fillExcerpts();
     const total = (key: "stored" | "closed") => boards.reduce((n, b) => n + b[key], 0);
     return cronAnswer({ read: boards.length, waiting, stored: total("stored"), closed: total("closed"), registerDate, failed: boards.filter((b) => !b.ok).map((b) => ({ source: `${b.adapter}/${b.board}`, problem: b.problem })) }, 200);
   }
   if (layer === "careers") {
     const { sites, waiting } = await refreshCareers({ until });
     await consolidate();
+    await fillExcerpts();
     const total = (key: "listed" | "read" | "stored" | "closed" | "left") => sites.reduce((n, s) => n + s[key], 0);
     return cronAnswer({
       read: sites.length,

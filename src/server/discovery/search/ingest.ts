@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql, ne } from "drizzle-orm";
 import { EMPLOYER_SITES, EMPLOYER_SYSTEMS } from "@/content/sources/platforms";
 import { db, postings } from "@/db";
 import { todayIn } from "@/lib/dates";
@@ -9,10 +9,16 @@ import { readSnippet } from "@/lib/discovery/leads/snippet";
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
 import { sponsorshipIn } from "@/lib/discovery/sponsorship";
 import type { StoredRequirements } from "@/lib/discovery/types";
+import { vacancyId } from "@/lib/discovery/career-address";
+import { companyKey } from "@/lib/discovery/identity";
+import { intakeOver } from "@/lib/discovery/intake";
+import { saysExpired } from "@/lib/discovery/job-page";
+import { textKey } from "@/lib/discovery/text-key";
 import { textLanguage, withWrittenLanguage } from "@/lib/discovery/written-language";
 import { PLATFORM_LABELS, type Platform } from "@/lib/domain/discovery";
 import { canonicalUrl, roleKey } from "@/lib/jobs/links";
 import { findRequirements, toStored } from "@/lib/jobs/requirements";
+import { siteOf } from "../robots";
 import { SourceProblem, type Reader } from "../http";
 import type { SearchResult } from "./provider";
 import { isAllowed, readJobPage, storeRows, type JobPage, type Row } from "./shared";
@@ -83,6 +89,9 @@ export function keepBest(before: Known | undefined, row: Row): Row {
   };
 }
 
+/** So many words in a row are not the same by chance. */
+const REPEATED_WORDS = 6;
+
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 /** The platform of an address that is an employer's own, on the fixed lists. Null for every other address, which is never requested. */
 export function employerPlatform(address: string): Platform | null {
@@ -97,8 +106,8 @@ function pageRow(page: JobPage, url: string, platform: Platform, now: Date): Row
   const countries = countriesOf(page.places);
   if (!page.company || !looksRelevant({ title: page.title, department: page.department, countries }) || (page.deadline && page.deadline < today)) return null;
   const read = toStored(findRequirements(page.description));
-  if (careerStage(page.title, yearsAsked(read)) === "senior") return null;
-  const requirements: StoredRequirements = { ...withWrittenLanguage(read, page.description), readOn: today, writtenIn: textLanguage(page.description) };
+  if (careerStage(page.title, yearsAsked(read)) === "senior" || intakeOver(page.title, today)) return null;
+  const requirements: StoredRequirements = { ...withWrittenLanguage(read, page.description), readOn: today, writtenIn: textLanguage(page.description), textKey: textKey(page.description) };
   const location = [...new Set(page.places.map((p) => p.text.trim()).filter(Boolean))].join("; ").slice(0, 300) || null;
   const { title, company, employmentType, department, postedOn, deadline, description } = page;
   return {
@@ -132,8 +141,11 @@ type PageAnswer = { row: Row } | { gone: true } | { problem: "refused" | "unread
 async function readPage(url: string, platform: Platform, reader: Reader, now: Date): Promise<PageAnswer> {
   try {
     if (!(await isAllowed(url, reader))) return { problem: "refused" };
-    const page = readJobPage(await reader.text(url), url);
-    const row = page && pageRow(page, url, platform, now);
+    const html = await reader.text(url);
+    const page = readJobPage(html, url);
+    // A page that shows a challenge or nothing at all does not say that the vacancy is over.
+    if (!page) return saysExpired(html) ? { gone: true } : { problem: "unreadable" };
+    const row = pageRow(page, url, platform, now);
     return row ? { row } : { gone: true };
   } catch (error) {
     if (!(error instanceof SourceProblem)) throw error;
@@ -168,6 +180,12 @@ export async function ingest(batches: SearchBatch[], { reader = null, now = new 
     const urls = [...pages.keys()];
     const known = await db().select({ url: postings.url }).from(postings).where(and(inArray(postings.url, urls), isNull(postings.closedAt), or(sql`${postings.adapter} <> 'search'`, sql`${postings.verifiedAt} > ${daysAgo(now, RECHECK_DAYS)}`)));
     const covered = new Set(known.map((k) => k.url));
+    // The same vacancy can have several addresses on an employer's site, and its number is in all of them.
+    const numbers = new Map(urls.map((url) => [vacancyId(url), url]));
+    for (const k of await db().select({ id: postings.externalId, url: postings.url }).from(postings).where(and(eq(postings.adapter, "careers"), inArray(postings.externalId, [...numbers.keys()])))) {
+      const url = numbers.get(k.id)!;
+      if (siteOf(k.url) === siteOf(url)) covered.add(url);
+    }
     for (const [url, platform] of pages) {
       if (covered.has(url)) continue;
       if (!reader || reader.timeLeft() < LEAST_MS) {
@@ -177,6 +195,19 @@ export async function ingest(batches: SearchBatch[], { reader = null, now = new 
       const answer = await readPage(url, platform, reader, now);
       if ("row" in answer) rows.set(url, answer.row);
       else drop("problem" in answer ? answer.problem : "not_relevant");
+    }
+  }
+
+  // A site that repeats other employers' vacancies under its own name gives itself away by their long titles.
+  const long = [...rows].filter(([, r]) => r.textKind === "snippet" && r.title.split(/\s+/).length >= REPEATED_WORDS);
+  if (long.length) {
+    const owners = await db().select({ title: postings.title, company: postings.company }).from(postings).where(and(ne(postings.adapter, "search"), isNull(postings.closedAt), inArray(sql`lower(${postings.title})`, long.map(([, r]) => r.title.toLowerCase()))));
+    for (const [key, row] of long) {
+      const same = owners.filter((o) => o.title.toLowerCase() === row.title.toLowerCase());
+      if (same.length && !same.some((o) => companyKey(o.company) === companyKey(row.company))) {
+        rows.delete(key);
+        drop("no_employer");
+      }
     }
   }
 

@@ -5,7 +5,7 @@ import { db, postings, skippedPages } from "@/db";
 import { daysBetween, todayIn } from "@/lib/dates";
 import { askingForMore, isCounterWork, placeInAddress, vacancyId, workBehind, worthReading } from "@/lib/discovery/career-address";
 import { countriesOf, countryLabel } from "@/lib/discovery/countries";
-import { readJobPage, statedDeadline } from "@/lib/discovery/job-page";
+import { readJobPage, saysExpired, statedDeadline } from "@/lib/discovery/job-page";
 import { looksRelevant } from "@/lib/discovery/select";
 import type { CareerSite } from "@/lib/discovery/types";
 import type { Sponsorship } from "@/lib/domain/mobility";
@@ -26,6 +26,8 @@ const RETRY_DAYS = 60;
 const REREAD_DAYS = 21;
 const REREADS_PER_RUN = 30;
 const ROWS_PER_WRITE = 25;
+/** So many open vacancies gone from a list at once, and this part of all of them, are checked page by page before any is closed. */
+const SHRUNK = { from: 10, share: 0.4 };
 /** So many pages in a row without a vacancy in them, and none with one, mean that the site publishes none for programs. */
 const BLANKS = 8;
 
@@ -71,7 +73,6 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
     if (!listed.has(id)) listed.set(id, { url, lastmod: dated ? lastmod : null, order: listed.size });
   }
   report.listed = listed.size;
-  report.complete = listing.complete;
   report.problem = listing.problem;
 
   const known = new Map(
@@ -104,9 +105,13 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
   }
   fresh.sort((a, b) => b.score - a.score || b.lastmod.localeCompare(a.lastmod) || b.number - a.number);
   again.sort((a, b) => a.readOn.localeCompare(b.readOn));
-  // Kept before, and not in a list that may be cut short. Only the page itself can tell whether it is still open.
   const unlisted = [...known].filter(([id, k]) => k.open && !listed.has(id));
-  const asked = listing.complete ? [] : unlisted.map(([id, k]) => ({ id, url: k.url, readOn: k.readOn })).filter((p) => p.readOn < today);
+  // A whole list that lost much of what was open at once is more likely broken than true.
+  const open = [...known.values()].filter((k) => k.open).length;
+  const whole = listing.complete && !(unlisted.length >= SHRUNK.from && unlisted.length > open * SHRUNK.share);
+  // Kept before, and not in a list that may be cut short. Only the page itself can tell whether it is still open.
+  const asked = whole ? [] : unlisted.map(([id, k]) => ({ id, url: k.url, readOn: k.readOn })).filter((p) => p.readOn < today);
+  report.complete = whole;
   const queue: { id: string; url: string }[] = [...asked.slice(0, REREADS_PER_RUN), ...again.slice(0, REREADS_PER_RUN), ...fresh];
 
   let rows: PostingRow[] = [];
@@ -140,8 +145,14 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
       const page = await openAllowed(url, reader);
       report.read++;
       misses = 0;
-      const job = readJobPage(new TextDecoder().decode(page.bytes), page.url);
+      const html = new TextDecoder().decode(page.bytes);
+      const job = readJobPage(html, page.url);
       if (!job) {
+        // A page that says it is over is over. One that shows a challenge or nothing at all says nothing, so what is open stays open.
+        if (known.get(id)?.open) {
+          if (saysExpired(html)) closing.push(id);
+          continue;
+        }
         blanks.push(id);
         if (!vacancies && blanks.length >= BLANKS) {
           trouble = "The site's pages do not give their vacancies in a form for programs.";
@@ -172,17 +183,14 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
     }
     if (rows.length + unfit.length >= ROWS_PER_WRITE) await flush();
   }
-  if (vacancies) {
-    unfit.push(...blanks);
-    closing.push(...blanks.filter((id) => known.get(id)?.open));
-  }
+  if (vacancies) unfit.push(...blanks);
   await flush();
   report.left = queue.length - done;
 
   // Still listed: seen today, although only reading the page counts as having verified it.
   const still = [...known].filter(([id, k]) => k.open && listed.has(id)).map(([id]) => id);
   for (let i = 0; i < still.length; i += 500) await db().update(postings).set({ lastSeenAt: new Date() }).where(and(mine, isNull(postings.closedAt), inArray(postings.externalId, still.slice(i, i + 500))));
-  if (listing.complete) {
+  if (whole) {
     report.closed += await closeMissing(source, unlisted.map(([id]) => id));
     const left = [...skipped.keys()].filter((id) => !listed.has(id));
     for (let i = 0; i < left.length; i += 500) await db().delete(skippedPages).where(and(ofSite, inArray(skippedPages.externalId, left.slice(i, i + 500))));

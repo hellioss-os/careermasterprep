@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/components/use-action";
-import type { ExcerptFrom } from "../excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 import { PrepareOne, TailorCv } from "../role-actions";
 import { SelectBox, useSelection } from "../selection";
 import { dismissRole, saveRole, undoDismissRole } from "./actions";

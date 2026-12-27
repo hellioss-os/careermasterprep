@@ -15,6 +15,8 @@ async function readRobots(origin: string, reader: Reader): Promise<Robots | null
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       const answer = await reader.open(url);
       if ("redirect" in answer) {
+        // Rules that moved to another site are not this site's rules, and the address could be anything.
+        if (siteOf(answer.redirect) !== siteOf(origin)) return null;
         url = answer.redirect;
         continue;
       }
@@ -46,7 +48,7 @@ export async function isAllowed(url: string, reader: Reader): Promise<boolean> {
   return robots !== null && robotsAllow(robots, url);
 }
 
-const siteOf = (url: string) => new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+export const siteOf = (url: string) => new URL(url).hostname.toLowerCase().replace(/^www\./, "");
 
 /** Reads an address after asking robots.txt, also for every redirect. A page that moved to another site is not followed. */
 export async function openAllowed(start: string, reader: Reader): Promise<{ url: string; bytes: Uint8Array }> {

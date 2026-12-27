@@ -66,7 +66,7 @@ describe("approval", () => {
   it("goes on past a failed check once the person said so", () => expect(canApprove({ ...ready, failedGates: 1, anywayAt: new Date() })).toBe(true));
   it("asks again when the vacancy is taken down after that", () => {
     const [before, after] = [new Date("2027-01-01"), new Date("2027-01-03")];
-    expect(approvalBlocks({ ...ready, closedAt: after, anywayAt: before }).join(" ")).toContain("took this vacancy down");
+    expect(approvalBlocks({ ...ready, closedAt: after, anywayAt: before }).join(" ")).toContain("no longer listed");
     expect(canApprove({ ...ready, closedAt: before, anywayAt: after, failedGates: 1 })).toBe(true);
   });
   it("only from review", () => expect(canApprove({ ...ready, status: "failed" })).toBe(false));

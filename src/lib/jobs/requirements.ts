@@ -254,7 +254,7 @@ const YEARS = new RegExp(`\\b(\\d{1,2}|${NUMBER_WORDS.join("|")})\\s?(\\+|(?:-|�
 
 function findYears(parts: Segment[]): Requirements["minYears"] {
   const found = parts.flatMap((p) => {
-    if (p.section === "about" || !/\bexperience\b|\bexperienced\b|\bpengalaman\b|\bberpengalaman\b/i.test(p.text)) return [];
+    if (p.section === "about" || !/\bexperiences?\b|\bexperienced\b|\bpengalaman\b|\bberpengalaman\b/i.test(p.text)) return [];
     return [...p.text.matchAll(YEARS)].flatMap((m) => {
       const clause = p.text.slice(Math.max(0, m.index - 45), m.index);
       const own = clause.split(/[,;(]/).at(-1)! + p.text.slice(m.index, m.index + m[0].length + 12);
@@ -280,7 +280,7 @@ function findYears(parts: Segment[]): Requirements["minYears"] {
 const NEGATED = /\b(do(es)? not|don['’]t|need not|not (required|necessary|limited)|no need|regardless of|without regard|irrespective|tidak (perlu|harus))\b/i;
 /** "Indonesian companies" and "fluent in Indonesian" are not about who may apply. */
 const DEMONYM = String.raw`(?:singaporeans|indonesians|malaysians|(?<!\b(?:in|speak|spoken|written|read|write|bahasa|fluent|and|or|english)\s)(?:singaporean|indonesian|malaysian)(?!\s(?!citizen|national|or\b|and\b|only\b|pr)[a-z]))`;
-const PEOPLE = String.raw`(?:citizens?\b|nationals?\b|PRs?\b|permanent residents?|${DEMONYM}|WNI|warga negara)`;
+const PEOPLE = String.raw`(?:citizens?\b|nationals\b|national\b(?!\s+(?:and|or|security|holidays?|insurance|parks?|banks?|health|level|mobility|sales|accounts?|average|standards?|team))|PRs?\b|permanent residents?|${DEMONYM}|WNI|warga negara)`;
 const ONLY_THESE = new RegExp(
   [
     `${PEOPLE}[^.]{0,30}\\bonly\\b`,
@@ -307,7 +307,7 @@ const withoutOtherMeanings = (text: string) =>
         : "_".repeat(m.length),
     );
 const RIGHT_TO_WORK =
-  /\b(right to (live and )?work|work rights|(legally |already )?(authori[sz]ed|permitted|eligible|entitled) to work|work (authori[sz]ation|eligibility)|(valid|existing|current) (work|employment) (permit|pass|visa)|izin kerja|arbeitserlaubnis|arbeitsgenehmigung|werkvergunning|arbetstillstånd|permis de travail|autorisation de travail)\b/i;
+  /\b(right to (live and )?work|work rights|(legally |already )?(authori[sz]ed|permitted|eligible|entitled) to work(?! (remotely|from home|flexibly|overtime))|work (authori[sz]ation|eligibility)|(valid|existing|current) (work|employment) (permit|pass|visa)|izin kerja|arbeitserlaubnis|arbeitsgenehmigung|werkvergunning|arbetstillstånd|permis de travail|autorisation de travail)\b/i;
 
 const APPLIES_TO_PEOPLE = /\b(you|your|must|need|required?|requires|prerequisite|should|applicants?|candidates?|individuals|valid|legal(ly)?|full|current|existing|already|eligible|only)\b/i;
 
@@ -348,6 +348,13 @@ function findSponsorship(parts: Segment[]): Requirements["sponsorship"] {
   return found.find((f) => f.offered === false) ?? found.find((f) => f.offered === null) ?? found[0] ?? null;
 }
 
+/** A field of a form with its answer, which can stand in the middle of one long line. */
+const SPONSORSHIP_FIELD = /\b(?:available for |eligible for )?(?:work |employment )?(?:visa|permit) sponsorship(?: available)?\s*[?:]\s*(yes|no)\b(?! (?:longer|one)\b)/i;
+function answeredField(description: string): Requirements["sponsorship"] {
+  const m = SPONSORSHIP_FIELD.exec(description);
+  return m && { offered: /yes/i.test(m[1]!), quote: m[0], preferred: false };
+}
+
 const NEW_GRADUATES = /\b(fresh|recent|new)[- ](graduates?|grads?)\b|\blulusan baru\b|\bno (prior |previous |work )*experience (is )?(required|needed|necessary)\b|\btanpa pengalaman\b/i;
 const NOT_NEW_GRADUATES =
   /\b(not|never|except|excluding|unsuitable|bukan|tidak)\b[^.]{0,40}\b((fresh|recent|new)[- ](graduates?|grads?)|lulusan baru)\b|\b((fresh|recent|new)[- ](graduates?|grads?)|lulusan baru)\b[^.]{0,30}\b(not|cannot|tidak)\b/i;
@@ -367,7 +374,7 @@ export function findRequirements(description: string): Requirements {
     newGraduates: open ? windowAround(open.text, 0, 300) : null,
     notNewGraduates: closed ? windowAround(closed.text, 0, 300) : null,
     workAuthorization: findWorkAuthorization(parts),
-    sponsorship: findSponsorship(parts),
+    sponsorship: answeredField(description) ?? findSponsorship(parts),
   };
 }
 

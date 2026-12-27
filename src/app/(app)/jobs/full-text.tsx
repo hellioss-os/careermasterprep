@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Field, Textarea } from "@/components/ui/field";
-import { LEAST_FULL_TEXT, type ExcerptFrom } from "./excerpt";
+import { LEAST_FULL_TEXT, type ExcerptFrom } from "@/lib/jobs/excerpt";
 
 /** Where a person puts the words of a vacancy that the app may not read itself. */
 export function FullText({ name, from, required, error }: { name: string; from: ExcerptFrom; required?: boolean; error?: string | string[] }) {

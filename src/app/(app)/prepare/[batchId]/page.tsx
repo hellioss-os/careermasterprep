@@ -79,7 +79,7 @@ function Row({ row, today, timeZone }: { row: PreparationView; today: string; ti
   const blocks = inReview ? approvalBlocks(reviewed) : [];
   const { ruledOut, posting } = row;
   const day = (at: Date) => formatDate(todayIn(timeZone, at));
-  const takenDown = posting?.closedAt ? `The employer took this down on ${day(posting.closedAt)}.` : null;
+  const takenDown = posting?.closedAt ? `No longer listed when checked on ${day(posting.closedAt)}. It may have closed.` : null;
   const showChecks = inReview || row.status === "awaiting_user_submission";
   return (
     <li id={`p-${row.id}`} className="flex scroll-mt-4 flex-col gap-3 px-4 py-4 text-sm target:bg-accent-soft lg:px-6">

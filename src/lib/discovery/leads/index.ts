@@ -1,3 +1,4 @@
+import { intakeOver } from "../intake";
 import type { SearchOnlyPlatform } from "@/lib/domain/discovery";
 import { oneLine, windowAround } from "@/lib/jobs/text";
 import { isConsultingFirm } from "../identity";
@@ -27,9 +28,10 @@ export function searchOnlyPlatform(address: string): SearchOnlyPlatform | null {
 
 /** The board keeps the employer's name to itself, or names a site that repeats other employers' vacancies. */
 const HIDDEN =
-  /^(confidential|private advertiser|anonymous|company|perusahaan (rahasia|dirahasiakan)|undisclosed|n\/a|targetjobs|acca careers|prosple|gradconnection|bright network|milkround|jobgether|lensa|talentify|jobstreet|glints|glassdoor|indeed|kalibrr|dealls|jobs? ?ai|efinancialcareers|gradcracker|student ?circus|hiredly|fastjobs|foundit|loker)\b|\b(careers|jobs)$/i;
+  /^(confidential|private advertiser|anonymous|company|perusahaan (rahasia|dirahasiakan)|undisclosed|n\/a|targetjobs|acca careers|prosple|gradconnection|bright network|milkround|jobgether|lensa|talentify|jobstreet|glints|glassdoor|indeed|kalibrr|dealls|jobs? ?ai|efinancialcareers|gradcracker|student ?circus|hiredly|fastjobs|foundit|loker|archer)\b|\b(careers|jobs)$/i;
 /** Enough to recognise the vacancy by. An index sometimes gives a good part of the page, and that is not kept. */
 const LONGEST_EXCERPT = 600;
+const LONGEST_ADDRESS = 500;
 /** Without links and headings. */
 const unmarked = (text: string) => text.replace(/[™®©]/g, "");
 const plain = (excerpt: string) => windowAround(oneLine(unmarked(excerpt).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*#]+/g, " ")), 0, LONGEST_EXCERPT);
@@ -51,15 +53,11 @@ function problemWith(lead: Pick<Lead, "title" | "company" | "countries" | "level
   return senior || OTHER_WORK.test(lead.title) || !looksRelevant({ title: lead.title, department, countries: lead.countries }) ? "not_relevant" : null;
 }
 
-/** "2019 Market Data Analyst - Summer Internship" is still in the index. */
-function fromThePast(title: string, now = new Date()): boolean {
-  const years = [...title.matchAll(/\b20[12]\d\b/g)].map((m) => Number(m[0]));
-  return years.length > 0 && Math.max(...years) < now.getUTCFullYear();
-}
-
 /** What one result of a search index is, using nothing but its address, title and excerpt. */
 export function readResult(result: Found): Reading {
   const platform = searchOnlyPlatform(result.url);
+  // No vacancy has an address this long, and reading one takes time.
+  if (platform && result.url.length > LONGEST_ADDRESS) return { kind: "dropped", platform, reason: "not_a_vacancy" };
   if (!platform) return { kind: "elsewhere", url: result.url };
   const drop = (reason: Drop): Reading => ({ kind: "dropped", platform, reason });
   const excerpt = plain(result.excerpt);
@@ -71,7 +69,7 @@ export function readResult(result: Found): Reading {
   const { title, company, closed: _closed, old, ...rest } = draft;
   if (!title || title.length < 3) return drop("no_title");
   if (!company || company.length < 2 || HIDDEN.test(company)) return drop("no_employer");
-  if (old || fromThePast(title)) return drop("old");
+  if (old || intakeOver(title, new Date().toISOString().slice(0, 10))) return drop("old");
   const lead: Lead = { platform, ...rest, title: title.slice(0, 300), company: company.slice(0, 200), location: rest.location?.slice(0, 300) ?? null, excerpt };
   const problem = problemWith(lead);
   return problem ? drop(problem) : { kind: "lead", lead };

@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { applications, cvVersions, db, jobFits, jobs, postings, preparationBatches, preparationEvents, preparations, profiles } from "@/db";
 import { blocks, checkTruth } from "@/lib/cv/truth";
 import { todayIn } from "@/lib/dates";
@@ -9,18 +10,21 @@ import { currentGates, rowFit } from "@/lib/jobs/list";
 import { against, type Reviewed } from "@/lib/preparation/review";
 import { ANYWAY, countStatuses, MAX_ATTEMPTS, OPEN_STATUSES } from "@/lib/preparation/status";
 import { toFactInput, toTruthJob } from "@/server/cv/queries";
+import { leaderOf } from "@/server/discovery/consolidate";
 import { listConfirmedFacts } from "@/server/facts/queries";
 
 const chosenAnywayAt = () => sql<Date | null>`(
   select max(e.created_at) from ${preparationEvents} e where e.preparation_id = ${preparations.id} and e.actor = 'person' and e.from_status = 'needs_review' and e.to_status = 'queued' and e.note = ${ANYWAY}
 )`.mapWith(preparationEvents.createdAt);
 
+const leader = alias(postings, "leader");
+
 export type PostingState = { closedAt: Date | null; lastSeenAt: Date };
 /** Whether the public vacancy a job was saved from is still listed. Null for a job that did not come from one. */
 export async function postingOf(postingId: string | null): Promise<PostingState | null> {
   if (!postingId) return null;
-  const [row] = await db().select({ closedAt: postings.closedAt, lastSeenAt: postings.lastSeenAt }).from(postings).where(eq(postings.id, postingId));
-  return row ?? null;
+  const row = await leaderOf(postingId);
+  return row && { closedAt: row.closedAt, lastSeenAt: row.lastSeenAt };
 }
 
 /** Rows of one batch, or one row, with everything needed to judge whether it can be approved. The page and the approval read the same. */
@@ -48,8 +52,9 @@ export async function loadPreparations(userId: string, which: { batchId: string 
         isSample: jobs.isSample,
       },
       adapter: postings.adapter,
-      closedAt: postings.closedAt,
-      lastSeenAt: postings.lastSeenAt,
+      // The record that stands for the vacancy speaks for it, also when the job was saved from another one.
+      closedAt: sql<Date | null>`case when ${leader.id} is null then ${postings.closedAt} else ${leader.closedAt} end`.mapWith(postings.closedAt),
+      lastSeenAt: sql<Date | null>`coalesce(${leader.lastSeenAt}, ${postings.lastSeenAt})`.mapWith(postings.lastSeenAt),
       application: { id: applications.id, stage: applications.stage, submittedOn: applications.submittedOn },
       cv: { id: cvVersions.id, name: cvVersions.name, content: cvVersions.content, template: cvVersions.template },
       timeZone: profiles.timeZone,
@@ -59,6 +64,7 @@ export async function loadPreparations(userId: string, which: { batchId: string 
     .innerJoin(profiles, eq(profiles.userId, preparations.userId))
     .innerJoin(jobs, and(eq(jobs.id, preparations.jobId), eq(jobs.userId, userId)))
     .leftJoin(postings, eq(postings.id, jobs.postingId))
+    .leftJoin(leader, eq(leader.id, postings.duplicateOf))
     .leftJoin(applications, and(eq(applications.id, preparations.applicationId), eq(applications.userId, userId)))
     .leftJoin(cvVersions, and(eq(cvVersions.id, preparations.cvVersionId), eq(cvVersions.userId, userId)))
     .where(and(eq(preparations.userId, userId), "id" in which ? eq(preparations.id, which.id) : eq(preparations.batchId, which.batchId)))

@@ -6,10 +6,10 @@ import type { Recommendation, RecommendationGroup } from "@/lib/domain/discovery
 import { countryName } from "@/lib/profile/countries";
 import { cn, plural } from "@/lib/utils";
 import { SponsorshipBadge, SponsorshipEvidence } from "../evidence";
-import type { ExcerptFrom } from "../excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 import { PublishedOn } from "../published-on";
 import { RoleRow } from "./role-row";
-import { checkedLine, excerptFrom, GROUPS, postingAction, publishedOn } from "./view";
+import { checkedLine, excerptFrom, GROUPS, postingAction, publishedOn, webLink } from "./view";
 
 const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_7.5rem_9.5rem_5rem]";
 const HEADINGS = ["Role", "Place and country", "Posted", "Deadline", "Sponsorship", "Fit"];
@@ -51,6 +51,19 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
             <SponsorshipEvidence sponsorship={sponsorship} />
           </section>
           <div className="flex min-w-0 flex-col gap-5">
+            {item.otherPlaces.length > 0 && (
+              <section className="flex flex-col gap-1.5 text-sm">
+                <h4 className="font-semibold">The same role in other places</h4>
+                <ul className="flex flex-col">
+                  {item.otherPlaces.map(({ place: other, url }) => (
+                    <li key={url}>
+                      <OtherPlace place={other ?? "Place not stated"} href={webLink(url)} role={posting.title} />
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-text-muted">Each place has its own page and its own application. Saving keeps the one shown above.</p>
+              </section>
+            )}
             <Reasons title={`Why it is under “${GROUPS[item.group].label}”`} reasons={reasons} />
             {relevance === null ? (
               <Reasons title="Why there is no fit score" reasons={["Fit compares a role with your goals, and you have not set any."]} />
@@ -69,6 +82,7 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
         </div>
         <Cell label="Place and country" className="col-span-2 lg:col-span-1">
           {place ?? <span className="text-text-muted">Place not stated</span>}
+          {item.otherPlaces.length > 0 && <span className="block text-xs">and {plural(item.otherPlaces.length, "more place")}, under Details</span>}
           {(countries.length > 0 || !posting.countries.length) && <span className="block text-xs text-text-muted">{countries.join(", ") || "Country not stated"}</span>}
         </Cell>
         <Cell label="Posted">
@@ -117,6 +131,15 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
         </div>
       )}
     </RoleRow>
+  );
+}
+
+function OtherPlace({ place, href, role }: { place: string; href: string | null; role: string }) {
+  if (!href) return <>{place}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${role} in ${place}, in a new tab`} className="inline-flex min-h-11 items-center break-words text-accent-strong hover:underline lg:min-h-6">
+      {place}
+    </a>
   );
 }
 

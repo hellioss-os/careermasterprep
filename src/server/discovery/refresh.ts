@@ -7,6 +7,8 @@ import { daysBetween, todayIn } from "@/lib/dates";
 import { countriesOf } from "@/lib/discovery/countries";
 import { nextRefreshAt, REFRESH_PAUSE_MINUTES } from "@/lib/discovery/page";
 import { findRegisterFile, parseRegister, registerKey } from "@/lib/discovery/register";
+import { intakeOver } from "@/lib/discovery/intake";
+import { textKey } from "@/lib/discovery/text-key";
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
 import { sponsorshipIn, withRegister, type Register } from "@/lib/discovery/sponsorship";
 import type { Board, FeedPosting, StoredRequirements } from "@/lib/discovery/types";
@@ -231,7 +233,7 @@ export async function toRow(
   const today = todayIn("UTC", now);
   const countries = countriesOf(posting.places);
   const requirements = toStored(findRequirements(description));
-  if (careerStage(posting.title, yearsAsked(requirements)) === "senior") return null;
+  if (careerStage(posting.title, yearsAsked(requirements)) === "senior" || intakeOver(posting.title, todayIn("UTC", new Date()))) return null;
   const company = posting.company ?? source.company;
   let sponsorship = sponsorshipIn(company, description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
   if (source.ukRegisterName && countries.includes("GB") && sponsorship.status === "unknown") {
@@ -241,7 +243,7 @@ export async function toRow(
     const entry = register?.entries.find((e) => registerKey(e.name) === registerKey(source.ukRegisterName!)) ?? null;
     if (register) sponsorship = withRegister(sponsorship, entry, register, today, countries);
   }
-  const kept: StoredRequirements = { ...withWrittenLanguage(requirements, description), readOn, writtenIn: textLanguage(description) };
+  const kept: StoredRequirements = { ...withWrittenLanguage(requirements, description), readOn, writtenIn: textLanguage(description), textKey: textKey(description) };
   const location = [...new Set(posting.places.map((p) => p.text.trim()).filter(Boolean))].join("; ").slice(0, 300) || null;
   return {
     adapter: source.adapter,

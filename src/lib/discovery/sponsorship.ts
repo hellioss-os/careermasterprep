@@ -3,7 +3,7 @@ import { countriesIn } from "@/lib/jobs/places";
 import { findRequirements } from "@/lib/jobs/requirements";
 import { windowAround } from "@/lib/jobs/text";
 import { marketsIn, toCountryCode } from "./countries";
-import { FOREIGN_REFUSAL, FOREIGN_SPONSOR, readRights } from "./rights";
+import { FOREIGN_REFUSAL, FOREIGN_SPONSOR, isBesideThePoint, readRights } from "./rights";
 
 /*
  * What a vacancy itself says about sponsorship. The answer stays "unknown" unless the words are plain. Size, fame
@@ -53,6 +53,17 @@ const OFFERS = new RegExp(
   ].join("|"),
   "i",
 );
+/** "We will provide a skilled worker visa", in a sentence that is about sponsoring. */
+const GIVES_A_VISA = /\b(provides?|offers?|sponsors?|arranges?|secures?|supports?) (you with )?(an? |the |your )?(skilled worker|work|employment|tier 2) (visas?|permits?|pass(es)?)\b/i;
+/** A refusal without the word sponsor: "we are unable to obtain work permits for this role". */
+const NO_PERMIT = /\b(we|company|firm)\b[^.;]{0,30}\b(unable|not able|cannot|can['’]?t|do not|don['’]?t|will not|won['’]?t)\b[^.;]{0,20}\b(obtain|secure|provide|offer|arrange|support|apply for|process)\b[^.;]{0,30}\b(work permits?|(work |employment )?visas?|employment pass(es)?)\b/i;
+/** What happens to those the government itself turns down says nothing about everyone else. */
+const THE_INELIGIBLE = /\b(who|those|if you)\b[^.]{0,20}\b(not|in)\s?eligible\b[^.]{0,30}\b(visa|permit|sponsorship)\b/i;
+/** A field of a form with its answer: "Available for Work Visa Sponsorship? Yes". Often in the middle of a long line. */
+const FORM_ANSWER = /\b(?:available for |eligible for )?(?:work |employment )?(?:visa|permit) sponsorship(?: available)?\s*[?:]\s*(yes|no)\b(?! (?:longer|one)\b)/gi;
+const FORM_BLANK = /\b(?:available for |eligible for )?(?:work |employment )?(?:visa|permit) sponsorship(?: available)?\s*[?:]\s*(?=\p{Lu}|$)/giu;
+const FORM_CLEARANCE = /\b(?:government |security )?clearance required\s*[?:]\s*(yes|no)?\b/gi;
+
 /** Work the person would do for others: "You will manage visa sponsorship for employees". */
 const DUTY = /\b(you will|you['’]ll|responsib\w+|experience (with|in|of)|knowledge of|familiar\w*|manage|managing|administer\w*|coordinat\w+|advis(e|ing) on|process(es|ing)?)\b[^.;]{0,60}\bsponsor/i;
 /** A short line of a benefits list: "Visa sponsorship". */
@@ -88,6 +99,8 @@ const LEGAL_CONDITION = /,?\s*\b(subject to|contingent (up)?on|depending on|prov
 /** Null when the sentence is not about sponsoring a person's right to work. */
 export function readSentence(sentence: string): Reading | null {
   let text = sentence.replace(LEGAL_CONDITION, "");
+  if (THE_INELIGIBLE.test(text)) return null;
+  if (NO_PERMIT.test(text) && !/\bif\b/i.test(text)) return "refused";
   // "We welcome international applications, but we cannot sponsor permits" is a refusal: only one side is about sponsoring.
   const sides = text.split(/\b(?:but|however|although|though)\b/i);
   const speaking = sides.filter((s) => SPONSOR.test(s));
@@ -100,7 +113,7 @@ export function readSentence(sentence: string): Reading | null {
   // "We do sponsor visas, but not for every role" settles nothing, and neither does "may be available".
   if (CONDITIONAL.test(text)) return /\b(however|but|unless)\b/i.test(text) || !REFUSES.test(text) || /\b(not|cannot|can[’']?t) (all|every|guarantee|be guaranteed)|\bfor every\b|\bsuccessfully sponsor\b|\b(not|un)(able)?[^.]{0,30}\bin (some|certain)\b/i.test(text) ? "unsettled" : "refused";
   if (REFUSES.test(text)) return "refused";
-  if (OFFERS.test(text) || LISTED_BENEFIT.test(text.replace(/[.!]$/, ""))) return isLimited(text) ? "unsettled" : "offered";
+  if (OFFERS.test(text) || GIVES_A_VISA.test(text) || LISTED_BENEFIT.test(text.replace(/[.!]$/, ""))) return isLimited(text) ? "unsettled" : "offered";
   return "unsettled";
 }
 
@@ -144,7 +157,7 @@ export function rightsEvidence(sponsorship: Sponsorship): { rule: RightsRule; ev
 export const rightsRule = (sponsorship: Sponsorship): RightsRule | null => rightsEvidence(sponsorship)?.rule ?? null;
 
 /** Permission that is enough where a line also names citizens: "a citizen or hold a valid visa". */
-const OR_A_PERMIT = /\bor\b[^.]{0,60}\b(permit|visa|right to work|work(ing)? rights|authori[sz]ed|eligible to work|pass)\b/i;
+const OR_A_PERMIT = /\bor\b[^.]{0,60}\b(permit|visa|(right|permissions?) to (live and )?work|work(ing)? rights|authori[sz]ed|eligible to work|pass)\b/i;
 
 export function readSponsorship(description: string, source: PostingSource): Sponsorship {
   const { countries } = source;
@@ -159,10 +172,12 @@ export function readSponsorship(description: string, source: PostingSource): Spo
     return { claim, excerpt: windowAround(text, Math.max(0, text.search(ABOUT_PERMISSION)), 500), sourceName: source.sourceName, sourceUrl: source.url, sourceDate: source.postedOn, checkedOn: source.checkedOn, jurisdiction: place };
   };
 
-  const all = passages(description);
-  const found: Passage[] = [];
+  const found: Passage[] = [...description.matchAll(FORM_ANSWER)].map((m) => ({ text: m[0], reading: /yes$/i.test(m[0]) ? "offered" : "refused" }));
   const demands: { rule: RightsRule; claim: string; text: string }[] = [];
-  const unread: { text: string; wish: boolean }[] = [];
+  // The fields are read. What is left is read as sentences.
+  const all = passages(description.replace(FORM_ANSWER, "\n").replace(FORM_BLANK, "\n").replace(FORM_CLEARANCE, "\n"));
+  // A bare field does not say which clearance or who can get it, so it is shown and rules nobody out.
+  const unread: { text: string; wish: boolean }[] = [...description.matchAll(FORM_CLEARANCE)].filter((m) => /yes$/i.test(m[0])).map((m) => ({ text: m[0], wish: false }));
   all.forEach((text, i) => {
     const reading = readSentence(text);
     const here = concerns(text);
@@ -172,7 +187,7 @@ export function readSponsorship(description: string, source: PostingSource): Spo
       const taken = reading === "offered" && /^(however|but|unfortunately|that said|please note|note that|this (depends|is subject))\b/i.test(next);
       found.push(taken ? { text: `${text} ${next}`, reading: "unsettled" } : { text, reading });
     }
-    const rights = readRights(text);
+    const rights = THE_INELIGIBLE.test(text) ? null : readRights(text);
     // Work done for others: "You will manage visa sponsorship for employees".
     if (!rights || DUTY.test(text)) return;
     if (rights.kind === "wish") unread.push({ text, wish: true });
@@ -185,7 +200,7 @@ export function readSponsorship(description: string, source: PostingSource): Spo
 
   // The job check reads the same text with its own rules, which know headings and preferences.
   const asked = findRequirements(description).workAuthorization;
-  if (asked && !asked.preferred && concerns(asked.quote) && readRights(asked.quote)?.kind !== "wish") {
+  if (asked && !asked.preferred && concerns(asked.quote) && readRights(asked.quote)?.kind !== "wish" && !isBesideThePoint(asked.quote) && !THE_INELIGIBLE.test(asked.quote) && asked.quote.search(FORM_CLEARANCE) === -1) {
     const rule = asked.rule !== "right_to_work" && OR_A_PERMIT.test(asked.quote) ? "right_to_work" : asked.rule;
     const claim = SPONSOR.test(asked.quote) ? LIMITED_TO_CITIZENS : RIGHTS_CLAIMS.find(([r]) => r === rule)![1];
     if (!readSentence(asked.quote) || rule !== "right_to_work") demands.push({ rule, claim, text: asked.quote });

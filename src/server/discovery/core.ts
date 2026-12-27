@@ -1,7 +1,9 @@
 import "server-only";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, dismissedPostings, jobs, postings, profiles } from "@/db";
 import { UserError } from "@/lib/errors";
+import { onlyExcerpt } from "@/lib/jobs/excerpt";
 import { assessWithRules, createJob } from "@/server/jobs/core";
 import { leaderOf } from "./consolidate";
 
@@ -18,16 +20,18 @@ export async function savePosting(userId: string, postingId: string): Promise<st
   const mine = (id: string) => and(eq(jobs.id, id), eq(jobs.userId, userId));
   const keep = { postingId: posting.id, sponsorship: posting.sponsorship };
 
-  // The same vacancy on two boards is one job, also when it was saved before the two were linked.
+  // The same vacancy on two boards is one job, also when it was saved before the two were linked. On one board, two
+  // records with one title are two vacancies.
   const [earlier] = await db()
     .select({ id: jobs.id, status: jobs.status })
     .from(jobs)
     .innerJoin(postings, eq(postings.id, jobs.postingId))
-    .where(and(eq(jobs.userId, userId), or(inArray(postings.id, [posting.id, postingId]), eq(postings.duplicateOf, posting.id), eq(postings.dedupeKey, posting.dedupeKey))))
+    .where(and(eq(jobs.userId, userId), or(inArray(postings.id, [posting.id, postingId]), eq(postings.duplicateOf, posting.id), and(eq(postings.dedupeKey, posting.dedupeKey), or(ne(postings.adapter, posting.adapter), ne(postings.board, posting.board))))))
     .orderBy(jobs.createdAt)
     .limit(1);
   if (earlier) {
     if (earlier.status === "dismissed") await db().update(jobs).set({ status: "saved" }).where(mine(earlier.id));
+    await fillExcerpts(eq(jobs.id, earlier.id));
     return earlier.id;
   }
   if (posting.closedAt) throw new UserError("This vacancy is no longer on the list, so it was not saved.");
@@ -53,6 +57,33 @@ export async function savePosting(userId: string, postingId: string): Promise<st
     .where(mine(result.id));
   if (!job.description) await assessWithRules(person, result.id);
   return result.id;
+}
+
+const leader = alias(postings, "leader");
+/**
+ * Jobs that were saved with the few words of a search result get the whole text once the employer's own page is known,
+ * and are judged again. A text the person added themselves stays.
+ */
+export async function fillExcerpts(which?: ReturnType<typeof eq>): Promise<number> {
+  const rows = await db()
+    .select({ job: { id: jobs.id, source: jobs.source, description: jobs.description, deadline: jobs.deadline, postedOn: jobs.postedOn }, excerpt: { textKind: postings.textKind, description: postings.description }, full: { description: leader.description, sponsorship: leader.sponsorship, deadline: leader.deadline, postedOn: leader.postedOn, lastSeenAt: leader.lastSeenAt }, profile: profiles })
+    .from(jobs)
+    .innerJoin(postings, eq(postings.id, jobs.postingId))
+    .innerJoin(leader, eq(leader.id, postings.duplicateOf))
+    .innerJoin(profiles, eq(profiles.userId, jobs.userId))
+    .where(and(eq(postings.textKind, "snippet"), eq(leader.textKind, "full"), sql`${leader.description} <> ''`, which))
+    .limit(200);
+  let filled = 0;
+  for (const { job, excerpt, full, profile } of rows) {
+    if (!onlyExcerpt(job, excerpt)) continue;
+    await db()
+      .update(jobs)
+      .set({ description: full.description, sponsorship: full.sponsorship, deadline: job.deadline ?? full.deadline, postedOn: job.postedOn ?? full.postedOn, fetchedAt: full.lastSeenAt })
+      .where(and(eq(jobs.id, job.id), eq(jobs.userId, profile.userId), eq(jobs.description, job.description)));
+    await assessWithRules({ id: profile.userId, profile }, job.id);
+    filled++;
+  }
+  return filled;
 }
 
 /** Hides a vacancy from this person's list. Nobody else is affected. */

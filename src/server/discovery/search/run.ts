@@ -96,10 +96,10 @@ export async function searchFor(user: Pick<CurrentUser, "id">, input: { role: st
   if (!searchReady()) return { status: "unconfigured", message: "The search index is not set up on this site yet, so nothing was searched." };
   if (!(await searchesLeft())) return { status: "limited", message: "The searches of this site are used up for today. They come back over the next 24 hours." };
   const mine = await claimPerson(user.id);
-  if (!mine) return { status: "limited", message: `You can search wider ${PERSON_SEARCHES} times in 24 hours. Try again later.` };
+  if (!mine) return { status: "limited", message: `Searching wider is limited to ${PERSON_SEARCHES} times in 24 hours for each person, and to a few more for everyone together. Try again later.` };
   const run = await runSearches(widerQueries(input, new Date()), { until, reader });
   if (!run.searched || run.failed === run.searched) {
-    await returnPerson(mine);
+    if (!run.searched) await returnPerson(mine);
     return run.searched ? { status: "failed", message: run.stopped ?? "The search index could not be reached. Try again later." } : { status: "limited", message: "The searches of this site are used up for today. They come back over the next 24 hours." };
   }
   return { status: "done", found: run.kept, added: run.added };

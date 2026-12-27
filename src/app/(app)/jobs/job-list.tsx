@@ -9,7 +9,7 @@ import { daysBetween, formatDate, relativeDay, todayIn } from "@/lib/dates";
 import { jobName, type JobRow } from "@/lib/jobs/list";
 import { cn } from "@/lib/utils";
 import { dismiss, restore } from "@/server/jobs/actions";
-import type { ExcerptFrom } from "./excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 import { FitSummary } from "./fit-badge";
 import { SelectBox, useSelection } from "./selection";
 

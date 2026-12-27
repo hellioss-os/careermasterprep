@@ -36,6 +36,8 @@ export type Recommendation = {
   >;
   /** The same vacancy on other platforms. The one in `posting` is the employer's own whenever there is one. */
   alsoOn: { platform: Platform; url: string; lastSeenAt: Date }[];
+  /** The same role, with the same text, where the employer lists it once for each place. Each has its own page. */
+  otherPlaces: { place: string | null; url: string }[];
   group: RecommendationGroup;
   sponsorship: Sponsorship;
   graduation: GraduationFit;

@@ -129,6 +129,53 @@ describeDb("employers' own sites", () => {
     expect(await open()).toEqual(["2003"]);
   });
 
+  it("keeps a vacancy open when its page shows something odd, and closes it when the page says so", async () => {
+    const s = site("odd");
+    web.set(s.sitemaps[0]!, map([address(4001), address(4002)]));
+    for (const id of [4001, 4002]) web.set(address(id), vacancy(`Graduate Consultant ${id}`));
+    await read(s);
+    const again = () => db().update(postings).set({ requirements: sql`jsonb_set(${postings.requirements}, '{readOn}', to_jsonb(${day(-30)}::text))` }).where(eq(postings.board, s.board));
+    await again();
+    web.set(address(4001), "<html><body>Just a moment. Checking your browser.</body></html>");
+    await read(s);
+    expect((await rows(s)).map((r) => r.closedAt)).toEqual([null, null]);
+    expect(await skipped(s)).toEqual([]);
+    await again();
+    web.set(address(4001), "<html><body><h1>Graduate Consultant 4001</h1><p>This job is no longer available.</p></body></html>");
+    expect(await read(s)).toMatchObject({ closed: 1 });
+    expect((await rows(s)).map((r) => r.closedAt !== null)).toEqual([true, false]);
+  });
+
+  it("asks page by page when a whole list has suddenly lost much of what was open", async () => {
+    const s = site("shrunk");
+    const ids = Array.from({ length: 14 }, (_, i) => 5001 + i);
+    web.set(s.sitemaps[0]!, map(ids.map((id) => address(id))));
+    for (const id of ids) web.set(address(id), vacancy(`Graduate Consultant ${id}`));
+    await read(s);
+    await db().update(postings).set({ requirements: sql`jsonb_set(${postings.requirements}, '{readOn}', to_jsonb(${day(-1)}::text))` }).where(eq(postings.board, s.board));
+    web.set(s.sitemaps[0]!, map([address(5001), address(5002)]));
+    web.delete(address(5003));
+    expect(await read(s)).toMatchObject({ complete: false, read: 11, closed: 1 });
+    expect((await rows(s)).filter((r) => r.closedAt).map((r) => r.externalId)).toEqual(["5003"]);
+  });
+
+  it("never leaves the site of the list, whatever the list or its rules say", async () => {
+    const s = site("foreign");
+    web.set(s.sitemaps[0]!, map([address(6001), "https://elsewhere.example.org/job/x/6002/"]));
+    web.set(address(6001), vacancy("Graduate Consultant"));
+    expect(await read(s)).toMatchObject({ listed: 1, stored: 1 });
+    expect(asked.every((u) => u.startsWith(HOST))).toBe(true);
+  });
+
+  it("does not keep a programme whose months have passed", async () => {
+    const s = site("past");
+    web.set(s.sitemaps[0]!, map([address(7001), address(7002)]));
+    web.set(address(7001), vacancy("Graduate Consultant, March 2025 Intake"));
+    web.set(address(7002), vacancy("Graduate Consultant 2099"));
+    await read(s);
+    expect((await rows(s)).map((r) => r.externalId)).toEqual(["7002"]);
+  });
+
   it("reads a changed page again, but not because the whole list carries today's date", async () => {
     const s = site("dates");
     const urls = [3001, 3002, 3003].map((id) => address(id));

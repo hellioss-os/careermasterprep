@@ -10,7 +10,7 @@ import { UserError } from "@/lib/errors";
 import { excerptFrom, webLink } from "./discover/view";
 import { assessWithRules } from "@/server/jobs/core";
 import { getOwnedJob } from "@/server/jobs/queries";
-import { onlyExcerpt, type ExcerptFrom } from "./excerpt";
+import { onlyExcerpt, type ExcerptFrom } from "@/lib/jobs/excerpt";
 
 /** The person's jobs that hold only a search excerpt, so making a CV from them would be guesswork. */
 export async function excerptJobs(userId: string): Promise<Map<string, ExcerptFrom>> {

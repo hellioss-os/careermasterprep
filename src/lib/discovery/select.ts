@@ -38,7 +38,7 @@ const INTERN = String.raw`\b(intern|interns|internship|internships|trainee|train
 const EARLY = new RegExp(INTERN + String.raw`|\b(graduates?|entry[- ]level|junior|jr|new grad|campus|analysts?|analystes?|associates?|assistant|coordinator|administrator|school leaver)\b`, "i");
 /** "SR&T" is Strategy, Risk and Transactions, a line of work and not a level. */
 const SENIOR =
-  /\b(senior|managing consultant|staff data|founding|sr(?!&)|snr|sénior|mid[- ]senior|managers?|manajer|director|directeur|directrice|direktur|head|principal|lead|leader|leiter\w*|vp|svp|evp|avp|vice president|president|partner|chief(?! of staff)|c[efot]o|expert|experienced|erfaren|confirmée?|responsable|supervisor|spv|III|IV|MBA)\b/i;
+  /\b(senior|medior|intermediate|managerial|M\/SM|MA\/SM|SM\/M|managing consultant|staff data|founding|sr(?!&)|snr|sénior|mid[- ]senior|managers?|manajer|director|directeur|directrice|direktur|head|principal|lead|leader|leiter\w*|vp|svp|evp|avp|vice president|president|partner|chief(?! of staff)|c[efot]o|expert|experienced|erfaren|confirmée?|responsable|supervisor|spv|III|IV|MBA)\b/i;
 /** Selling to the largest customers, which goes to people with years of selling behind them. */
 const BIG_ACCOUNTS = /(?=.*\b(account executive|sales)\b)(?=.*\b(enterprise|strategic|platforms?|large|named accounts)\b)/i;
 /** The word intern or graduate describes who is managed or hired, not the job. */

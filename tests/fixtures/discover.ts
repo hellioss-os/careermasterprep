@@ -13,7 +13,7 @@ export function recommendation(posting: Partial<Recommendation["posting"]> = {},
       adapter: "careers", platform: "company", via: "sitemap", applyUrl: `https://employer.example/jobs/${n}/apply`, employmentType: "Full time", textKind: "full", verification: "verified", verifiedAt: NOW,
       postedOn: "2026-12-20", deadline: null, firstSeenAt: NOW, lastSeenAt: NOW, ...posting,
     },
-    alsoOn: [], group: "unverified", sponsorship: { status: "unknown", evidence: [] }, graduation: { verdict: "not_stated", quote: null }, reasons: ["The vacancy does not say who may apply."],
+    alsoOn: [], otherPlaces: [], group: "unverified", sponsorship: { status: "unknown", evidence: [] }, graduation: { verdict: "not_stated", quote: null }, reasons: ["The vacancy does not say who may apply."],
     relevance: 72, relevanceReasons: ["The title matches a role in your goals.", "It asks for no earlier experience."], savedJobId: null, ...rest,
   };
 }

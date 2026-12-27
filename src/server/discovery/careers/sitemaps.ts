@@ -2,7 +2,7 @@ import "server-only";
 import { parseSitemap, unpackSitemap, type SitemapEntry } from "@/lib/discovery/sitemap";
 import type { CareerSite } from "@/lib/discovery/types";
 import { SourceProblem, type Reader } from "../http";
-import { openAllowed } from "../robots";
+import { openAllowed, siteOf } from "../robots";
 
 const MAX_FILES = 40;
 /** Some Workday sites stop at a hundred vacancies, a few fewer when some are hidden. A list of that length may be cut short. */
@@ -20,6 +20,9 @@ export type Listing = {
 export async function readListing(site: Pick<CareerSite, "sitemaps" | "lists" | "platform">, reader: Reader): Promise<Listing> {
   const listing: Listing = { entries: [], complete: true, problem: null };
   const queue = site.sitemaps.map((url) => ({ url, depth: 0 }));
+  // A list may only name pages of the site it belongs to. Anything else could send the app, or a person, anywhere.
+  const own = new Set(site.sitemaps.map(siteOf));
+  const isOwn = (url: string) => URL.canParse(url) && own.has(siteOf(url));
   const seen = new Set(queue.map((q) => q.url));
   let read = 0;
   for (let i = 0; i < queue.length; i++) {
@@ -34,7 +37,7 @@ export async function readListing(site: Pick<CareerSite, "sitemaps" | "lists" | 
       if (!map.complete) listing.complete = false;
       if (map.kind === "index") {
         for (const entry of map.entries) {
-          if (seen.has(entry.url) || (site.lists && !site.lists.test(entry.url))) continue;
+          if (seen.has(entry.url) || !isOwn(entry.url) || (site.lists && !site.lists.test(entry.url))) continue;
           seen.add(entry.url);
           if (depth < 2) queue.push({ url: entry.url, depth: depth + 1 });
           else listing.complete = false;
@@ -42,7 +45,7 @@ export async function readListing(site: Pick<CareerSite, "sitemaps" | "lists" | 
         continue;
       }
       if (site.platform === "workday" && map.entries.length >= WORKDAY_CUT.from && map.entries.length <= WORKDAY_CUT.to) listing.complete = false;
-      for (const entry of map.entries) listing.entries.push(entry);
+      for (const entry of map.entries) if (isOwn(entry.url)) listing.entries.push(entry);
     } catch (error) {
       if (!(error instanceof SourceProblem)) throw error;
       listing.complete = false;

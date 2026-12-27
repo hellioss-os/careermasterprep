@@ -32,7 +32,7 @@ export function approvalBlocks(r: Reviewed): string[] {
   if (movedOn(r)) return [`The application is already at ${STAGE_LABELS[r.stage!]}.`];
   const blocks: string[] = [];
   const why = against(r);
-  if (why) blocks.push(`${why === "closed" ? "The employer took this vacancy down." : "The posting rules you out as stated."} Choose “Prepare anyway” to go on.`);
+  if (why) blocks.push(`${why === "closed" ? "This vacancy is no longer listed." : "The posting rules you out as stated."} Choose “Prepare anyway” to go on.`);
   else if (!r.hasCv) blocks.push("There is no CV. It was not made, or has been deleted.");
   if (r.hasCv && r.stage === null) blocks.push("The application was deleted.");
   if (r.cvBlocks) blocks.push(`${plural(r.cvBlocks, "line")} of the CV ${r.cvBlocks === 1 ? "needs" : "need"} a confirmed fact.`);

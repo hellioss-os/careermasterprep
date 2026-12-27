@@ -4,7 +4,7 @@ import {
 } from "@/lib/domain/discovery";
 import { MARKETS, SPONSORSHIP_CLASS_LABELS, SPONSORSHIP_CLASSES, type Market } from "@/lib/domain/mobility";
 import { plural } from "@/lib/utils";
-import type { ExcerptFrom } from "../excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 
 /** In the order of the list. */
 export const GROUPS: Record<RecommendationGroup, { label: string; meaning: string }> = {

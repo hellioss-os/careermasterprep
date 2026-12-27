@@ -9,7 +9,7 @@ import { useAction } from "@/components/use-action";
 import { CV_TEMPLATES, CV_TEMPLATE_LABELS, MAX_BATCH, type CvTemplate } from "@/lib/domain/preparation";
 import { cn, plural } from "@/lib/utils";
 import { prepareSelected } from "./discover/actions";
-import type { ExcerptFrom } from "./excerpt";
+import type { ExcerptFrom } from "@/lib/jobs/excerpt";
 import { FullText, Problem } from "./full-text";
 
 /** A vacancy from the public list, or a job the person has saved. A saved vacancy is always the job. */

@@ -15,7 +15,7 @@ import { hasInstructionText } from "@/lib/jobs/text";
 import { countConfirmedFacts, getJobDetail, getOwnedJob } from "@/server/jobs/queries";
 import { checkedLine, excerptFrom, postingAction, publishedOn, webLink } from "../discover/view";
 import { SponsorshipEvidence } from "../evidence";
-import { onlyExcerpt } from "../excerpt";
+import { onlyExcerpt } from "@/lib/jobs/excerpt";
 import { recordsOf } from "../posting";
 import { PublishedOn } from "../published-on";
 import { PrepareOne, TailorCv } from "../role-actions";
@@ -90,8 +90,8 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         }
       />
       {lead?.closedAt && (
-        <Notice tone="warning" title={`${lead.via === "search" ? "Search no longer finds this vacancy, noticed on" : "The employer took this down on"} ${formatDate(todayIn(timeZone, lead.closedAt))}`}>
-          It may no longer take applications. Check the original posting before you prepare anything.
+        <Notice tone="warning" title={`No longer listed when checked on ${formatDate(todayIn(timeZone, lead.closedAt))}`}>
+          It may have closed, or changed so that it no longer matches what this app collects. Check the original posting before you prepare anything.
         </Notice>
       )}
       {job.status === "dismissed" && <DismissedNotice id={job.id} />}

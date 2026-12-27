@@ -40,8 +40,8 @@ describeDb("jobs that come from a public posting", () => {
     const [row] = await rowsOf(batchId);
     expect(row).toMatchObject({ status: "needs_review", cv: null, application: null, ruledOut: true });
     expect(row!.posting?.closedAt).toEqual(at);
-    expect(row!.note).toContain("took it down");
-    await expect(core.approve(owner, row!.id)).rejects.toThrow("took this vacancy down");
+    expect(row!.note).toContain("no longer listed");
+    await expect(core.approve(owner, row!.id)).rejects.toThrow("no longer listed");
     await core.prepareAnyway(owner.id, row!.id);
     await runAll(batchId);
     expect(await cvs()).toHaveLength(1);
