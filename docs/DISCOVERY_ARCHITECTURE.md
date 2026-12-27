@@ -32,7 +32,7 @@ Search providers: Google's Custom Search closes on 1 January 2027 and takes no n
 
 ## Layers
 1. **Feeds** of applicant systems (as before).
-2. **Employers' own sites:** `robots.txt`, then the sitemap, then only pages whose address or list entry looks relevant, then `JobPosting` data. Only new pages are read. A page that leaves the sitemap is closed.
+2. **Employers' own sites:** `robots.txt`, then the sitemap, then only pages whose address or list entry looks relevant, then `JobPosting` data. Only new pages are read. A vacancy is closed when it leaves a whole sitemap, when its page answers 404 or 410, or when the page says so in words. A page that shows a challenge or nothing changes nothing. When a sitemap suddenly loses more than 40% of what was open, every page is asked first.
 3. **Search index:** a daily plan of queries by kind of work, country and platform. A result gives a link, a title and a short excerpt, and nothing more is claimed from it. Results on an employer's own site go to layer 2 and are verified.
 4. **Links people add** (as before).
 
@@ -40,11 +40,18 @@ Search providers: Google's Custom Search closes on 1 January 2027 and takes no n
 Records from different places are linked with `duplicate_of`. The employer's own page leads, then a feed, then a search result. People see one line with every place it is published. A search result alone is **unverified**, and what its excerpt does not say
 stays unknown.
 
+Employers also list one role once for each city, and give different roles one title. Two records of one source become one line only when a fingerprint of their texts agrees (`text-key.ts`, measured on 577 real pairs), and the line links to every city. Otherwise both are shown.
+
+When someone saved a vacancy from a search excerpt and the employer's own page is found later, the job gets the full text and is judged again. A text the person pasted stays.
+
 ## Limits kept on purpose
 - Only early-career roles in the chosen kinds of work and countries are stored. This is not a copy of any job board.
 - For job boards, only the title, employer, place, link and the excerpt of the search index are stored.
 - No sign-in, no solving of challenges, no pretending to be a browser. A site that refuses is left alone and shown as such.
 - At most one request at a time to a site, with a pause.
+- A list, its rules and its pages may lead to other addresses of the same site only.
+- One person can search wider three times a day, and all people together can use half of the day's searches. The daily plan keeps the rest.
+- A link a person pastes is opened once, for that person, as their browser would. `robots.txt` speaks to programs that collect pages by themselves, so it is not asked here. Closed job boards are refused all the same, and when a site refuses, the app does not try another way.
 
 ## Taken from ai-job-search (MIT, commit `af68201`)
 Ideas, written anew: queries by kind of work rather than by job title, a listing page is not a vacancy, a vacancy that has closed is recorded and not dropped, the same text in several cities is one line, and a health check for each source. Its LinkedIn

@@ -55,9 +55,11 @@ const assert = (ok, message) => {
     assert(headers["content-security-policy"]?.includes("frame-ancestors 'none'"), "no content security policy");
     assert(headers["strict-transport-security"], "no HSTS");
   });
-  await check("the scheduled refresh refuses strangers", async () => {
-    const answer = await context.request.get(`${base}/api/cron/refresh`, { headers: { authorization: "Bearer guess" } });
-    assert(answer.status() === 401, `answered ${answer.status()}`);
+  await check("the scheduled runs refuse strangers", async () => {
+    for (const path of ["refresh", "refresh?layer=careers", "search", "search?check=1"]) {
+      const answer = await context.request.get(`${base}/api/cron/${path}`, { headers: { authorization: "Bearer guess" } });
+      assert(answer.status() === 401, `${path} answered ${answer.status()}`);
+    }
   });
   await check("signed-out visitor is sent to sign in", async () => {
     await page.goto(`${base}/applications`);
@@ -147,12 +149,27 @@ const assert = (ok, message) => {
     await check("real vacancies, dated and linked", async () => {
       await open("/jobs/discover");
       const title = await page.locator("main h1").innerText();
-      const links = page.getByRole("link", { name: /^Open posting: / });
+      const links = page.getByRole("link", { name: /^(Apply|Open) on .+: / });
       assert((await links.count()) >= 5, `"${title}"`);
       const href = await links.first().getAttribute("href");
       assert(/^https:\/\//.test(href), href);
       const posting = await context.request.get(href).catch(() => null);
       return `${title}. First link answers ${posting?.status() ?? "nothing"}`;
+    });
+    await check("vacancies by source and by sponsorship", async () => {
+      const seen = [];
+      const counted = async (query) => {
+        await open(`/jobs/discover?${query}`);
+        return page.getByRole("link", { name: /^(Apply|Open) on .+: / }).count();
+      };
+      for (const platform of ["workday", "company", "greenhouse", "linkedin"]) {
+        const n = await counted(`country=all&source=${platform}`);
+        assert(n > 0, `none from ${platform}`);
+        seen.push(`${platform} ${n}`);
+      }
+      const confirmed = await counted("country=all&sponsorship=confirmed");
+      assert(confirmed > 0, "no confirmed sponsorship");
+      return `on the first page: ${seen.join(", ")}, confirmed sponsorship ${confirmed}`;
     });
     await check("one vacancy prepared, and not sent", async () => {
       await page.getByRole("checkbox", { name: /^Select / }).first().check();

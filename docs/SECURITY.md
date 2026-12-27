@@ -40,4 +40,6 @@ Career history, contact details, right-to-work status, recruiter messages, CV fi
 - **Feeds.** Vacancy text is reduced to plain text and always rendered as text. Only `http` and `https` addresses become links. Each reading has limits on time and size.
 - **Scheduled refresh** needs `CRON_SECRET`. Without it the address answers 503, with a wrong one 401.
 - **Vacancies hold nothing about any person.** Saved, dismissed and prepared records belong to one account and go with it.
+- **Addresses from outside.** Sitemaps, redirects and search results can name any address. Reading stays on the site of the list, on `https`, without a port or a sign-in, and job boards that forbid programs are refused before any request leaves.
+- **Search index.** The words of "Search wider" go to Firecrawl. Name, email, profile and account do not. The log keeps only a value that is the same for the same person.
 - **Submitting.** No code sends an application. Only the person's own click records one as sent.

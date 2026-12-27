@@ -28,6 +28,10 @@ describe("pages", () => {
   it("finds the country when it stands first", () => {
     for (const place of ["SG, 048583", "Singapore, SG, 048583", "SG"]) expect(readJobPage(page({ jobLocation: { "@type": "Place", address: place } }), "https://jobs.example.com/job/1")!.places[0]!.country, place).toBe("SG");
   });
+  it("writes the name of a country that stands alone", () => {
+    const place = (address: string) => readJobPage(page({ jobLocation: { address } }), "https://jobs.example.com/job/1")!.places[0]!.text;
+    expect([place("SG, 048583"), place("Dublin, IE, D02 YA40")]).toEqual(["Singapore", "Dublin, IE, D02 YA40"]);
+  });
   it("takes a day off when the page counts to the day before", () => {
     const posting = { datePosted: "2026-12-01", validThrough: "2027-01-10", jobLocation: { address: "SG" } };
     expect(readJobPage(page(posting), "https://jobs.example.com/job/1")!.deadline).toBe("2027-01-10");

@@ -24,7 +24,7 @@ progress. That covers the brief, the plan and deploying a first release. The kee
 and is listed in `docs/BLOCKERS.md` for the owner to look at.
 
 ## V5 decisions, 26 December 2026
-- **Sources are employers' own public feeds** (Greenhouse, Lever, Ashby, SmartRecruiters). LinkedIn, Indeed, Glassdoor, Glints and JobStreet are not read, because their terms do not allow it. Their jobs come in by link or pasted text.
+- **Sources are employers' own public feeds** (Greenhouse, Lever, Ashby, SmartRecruiters). LinkedIn, Indeed, Glassdoor, Glints and JobStreet are not read, because their terms do not allow it. (Extended on 27 December, see below.)
 - **Arbeitnow is built but off.** Its API invites use, but its site terms forbid storing its postings. The owner would have to ask first.
 - **Sponsorship starts as "Not stated".** Only words in the vacancy make it "stated". A place on the UK sponsor register makes it "Possible, not verified", never more.
 - **Order on Discover:** sponsorship stated, open to you, not verified, not open to you. The first look shows the best six of each.
@@ -35,3 +35,12 @@ and is listed in `docs/BLOCKERS.md` for the owner to look at.
 - **Cover letters never state a motive.** They leave a marked gap that blocks approval until the person fills it.
 - **Preparing runs while the page is open,** one job at a time. There is no background worker to pay for, and closing the page only pauses it.
 - **Commits that start with "[hold]" do not deploy** (`vercel.json`), so unfinished work can be backed up safely.
+
+## Job discovery decisions, 27 December 2026
+- **Employers' own sites are read** through the sitemap and `JobPosting` data they publish for programs. The v5 statement that large consulting firms have no public source was wrong.
+- **Closed job boards are found through a search index** (Firecrawl), never requested. What the index gives is an excerpt, so such a vacancy is "unverified" and its fit is at most 80.
+- **It is better to show one vacancy twice than to hide a second one.** Records are joined only when employer, title, country, city and, within one source, the text agree.
+- **A vacancy is closed only on a clear answer,** because a wrong closing hides a real chance for weeks.
+- **A programme whose months have passed is left out,** even when the employer still lists it.
+- **"Government Clearance Required? Yes" alone rules nobody out.** It does not say which clearance or who can get it, so the line is shown.
+- **Records are kept after closing,** because people may have saved them. Old ones can be removed later if space becomes short.

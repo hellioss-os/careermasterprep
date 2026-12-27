@@ -10,18 +10,29 @@ Batch preparation: prepared != submitted. User-approved queue can generate tailo
 
 # What is built
 
-| Source | Boards | State |
+| Source | How | State |
 | --- | --- | --- |
-| Greenhouse | 34 | Read daily |
-| SmartRecruiters | 18 | Read daily |
-| Ashby | 12 | Read daily |
-| Lever | 10 | Read daily |
-| Arbeitnow | 0 | Built and tested, off until the owner has its permission |
-| LinkedIn, Indeed, Glassdoor, Glints, JobStreet | none | Not read. Add a job by link or text. |
-| Workday and employers' own systems | none | No public feed. This is where most large consulting firms are: McKinsey, BCG, Bain, Kearney, Deloitte, EY, KPMG, PwC, Accenture. |
+| Greenhouse, SmartRecruiters, Ashby, Lever | 74 employers' public feeds | Works, read daily |
+| Employers' own sites | `robots.txt`, sitemap, then the `JobPosting` data of single pages | Works for the sites in `src/content/sources/careers.ts`. Others are named in `docs/DISCOVERY_ARCHITECTURE.md` with the reason. |
+| Workday | the same, on the employer's Workday address | Works, in part where a sitemap stops at 100 vacancies |
+| LinkedIn | search index only | In part. A title, a place, a link and a short excerpt. Never checked with the employer unless its own page is found. |
+| JobStreet, Glints, Glassdoor | search index only | In part, and few |
+| Indeed | none | Not integrated. The search index does not name the employer. |
+| SEEK Australia, JobsDB | none | Not integrated |
+| Arbeitnow | feed | Built and tested, off until the owner has its permission |
 
-- Boards are listed in `src/content/sources/boards.ts`. Each was read successfully before it was added.
-- A daily run reads all of them (`/api/cron/refresh`). "Check for new roles" reads the few that were read longest ago, at most every 10 minutes.
-- A failed board is shown as failed, and its vacancies are not closed. After 21 days without a successful reading they are no longer recommended.
-- UK employers are matched to the official register only by an exact name chosen by hand, so a similar name is never enough.
+- No page of LinkedIn, Indeed, Glassdoor, Glints, JobStreet, SEEK or JobsDB is ever requested. Their terms or their `robots.txt` do not allow it.
+- A source that fails is shown as failing, and its vacancies are not closed. After 21 days without a successful reading they are no longer recommended.
+
+## How sponsorship is read
+| Shown as | When |
+| --- | --- |
+| Confirmed sponsorship | Plain words of the vacancy: "Available for Work Visa Sponsorship? Yes", "will provide a skilled worker visa for successful applicants" |
+| Potential sponsorship, unverified | The employer is on the UK register of licensed sponsors, by an exact name chosen by hand. This is never a promise. |
+| No sponsorship | The vacancy refuses it |
+| Existing work authorization required | Citizenship, residence, a security clearance or an existing right to work |
+| Unknown | Everything else, including empty answers and lines the app cannot read for certain. Those lines are shown. |
+
+- Every reading keeps the exact words, the link, the date and the country.
+- Lines about other posts, remote work, travel or non-discrimination rule nobody out.
 - Official visa pages are in `src/content/mobility/`, with the date each was read. Two Australian pages gave only their title and summary.

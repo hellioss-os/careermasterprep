@@ -38,12 +38,14 @@ describeDb("from an uploaded CV and real postings to one CV", () => {
   it("shows a role listed for several cities once, and hides all of it when dismissed", async () => {
     const title = `Quokka Analyst ${board.slice(5, 13)}`;
     const base = { adapter: "greenhouse" as const, board, title, company: "Test Co", countries: ["GB"], url: "https://example.com/1", description: "Work", postedOn: "2026-12-01", sponsorship: { status: "unknown" as const, evidence: [] } };
-    const rows = await db().insert(postings).values(["London", "Leeds", "Bath"].map((location) => ({ ...base, externalId: location, location, dedupeKey: `${board} ${location}` }))).returning();
+    const rows = await db().insert(postings).values(["London", "Leeds", "Bath"].map((location) => ({ ...base, externalId: location, location, url: `https://example.com/${location}`, requirements: { skills: [], languages: [], degree: null, graduation: null, minYears: null, workAuthorization: null, sponsorship: null, textKey: "0123456789abcdef" }, dedupeKey: `${board} ${location}` }))).returning();
     const [profile] = await db().select().from(profiles).where(eq(profiles.userId, owner.id));
     const list = () => listRecommendations({ id: owner.id, email: "a@example.com", profile: profile! } as Parameters<typeof listRecommendations>[0], { ...NO_FILTERS, q: title });
     const { items, total } = await list();
     expect(total).toBe(1);
-    expect(items[0]!.posting.location!.split("; ").sort()).toEqual(["Bath", "Leeds", "London"]);
+    const [item] = items;
+    expect([item!.posting.location, ...item!.otherPlaces.map((o) => o.place)].sort()).toEqual(["Bath", "Leeds", "London"]);
+    expect(item!.otherPlaces.every((o) => o.url === `https://example.com/${o.place}`)).toBe(true);
     await dismissPosting(owner.id, rows[2]!.id);
     expect((await list()).total).toBe(0);
   });

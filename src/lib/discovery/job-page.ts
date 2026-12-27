@@ -1,6 +1,7 @@
 import { daysBetween } from "@/lib/dates";
 import { decodeEntities, readHtml } from "@/lib/jobs/html";
 import { choosePosting, findPostings, isObject, list, parseJobText, readPosting, stated, type Json } from "@/lib/jobs/parse";
+import { countryLabel } from "./countries";
 import type { FeedPlace } from "./types";
 
 /** One vacancy as its own page states it. Null means the page did not say. */
@@ -101,6 +102,12 @@ const lastCountry = (text: string): string | null => {
   return code ? (code.length === 2 ? code : (THREE_LETTERS[code] ?? null)) : null;
 };
 
+/** "SG, 048583" names nothing but the country, so people get to read its name. */
+const written = (text: string): FeedPlace => {
+  const country = lastCountry(text);
+  return { text: country && /^[A-Z]{2,3}(,[\s\d-]+)?$/.test(text) ? countryLabel(country) : text, country };
+};
+
 function placesOf(posting: Json): FeedPlace[] | null {
   const given = list(posting.jobLocation);
   // A page can give its place twice, as data and as words. The data has the country.
@@ -108,7 +115,7 @@ function placesOf(posting: Json): FeedPlace[] | null {
   const places = addresses.flatMap((address): FeedPlace[] => {
     if (!isObject(address)) {
       const text = part(address);
-      return text ? [{ text, country: lastCountry(text) }] : [];
+      return text ? [written(text)] : [];
     }
     const country = part(isObject(address.addressCountry) ? address.addressCountry.name : address.addressCountry);
     const town = part(address.addressLocality);
@@ -118,7 +125,7 @@ function placesOf(posting: Json): FeedPlace[] | null {
     const parts = [town, odd ? null : region, country].filter((p) => p !== null);
     if (parts.length) return [{ text: [...new Set(parts.flatMap((p) => p.split(/,\s*/)))].join(", "), country }];
     const text = part(address.streetAddress);
-    return text ? [{ text, country: lastCountry(text) }] : [];
+    return text ? [written(text)] : [];
   });
   const unique = [...new Map(places.map((p) => [`${p.text}|${p.country}`, p])).values()].slice(0, MAX_PLACES);
   return unique.length ? unique : null;

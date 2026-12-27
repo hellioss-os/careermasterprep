@@ -53,7 +53,7 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
           <div className="flex min-w-0 flex-col gap-5">
             {item.otherPlaces.length > 0 && (
               <section className="flex flex-col gap-1.5 text-sm">
-                <h4 className="font-semibold">The same role in other places</h4>
+                <h4 className="font-semibold">Other listings of this role</h4>
                 <ul className="flex flex-col">
                   {item.otherPlaces.map(({ place: other, url }) => (
                     <li key={url}>
@@ -61,7 +61,7 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
                     </li>
                   ))}
                 </ul>
-                <p className="text-text-muted">Each place has its own page and its own application. Saving keeps the one shown above.</p>
+                <p className="text-text-muted">Each has its own page and its own application. Saving keeps the one shown above.</p>
               </section>
             )}
             <Reasons title={`Why it is under “${GROUPS[item.group].label}”`} reasons={reasons} />
@@ -82,7 +82,7 @@ function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today
         </div>
         <Cell label="Place and country" className="col-span-2 lg:col-span-1">
           {place ?? <span className="text-text-muted">Place not stated</span>}
-          {item.otherPlaces.length > 0 && <span className="block text-xs">and {plural(item.otherPlaces.length, "more place")}, under Details</span>}
+          {item.otherPlaces.length > 0 && <span className="block text-xs">and {plural(item.otherPlaces.length, "more listing")}, linked under Evidence and reasons</span>}
           {(countries.length > 0 || !posting.countries.length) && <span className="block text-xs text-text-muted">{countries.join(", ") || "Country not stated"}</span>}
         </Cell>
         <Cell label="Posted">
