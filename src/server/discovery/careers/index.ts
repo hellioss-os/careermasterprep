@@ -3,9 +3,9 @@ import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { CAREER_SITES } from "@/content/sources/careers";
 import { db, postings, skippedPages } from "@/db";
 import { daysBetween, todayIn } from "@/lib/dates";
-import { vacancyId, workBehind, worthReading } from "@/lib/discovery/career-address";
+import { askingForMore, vacancyId, workBehind, worthReading } from "@/lib/discovery/career-address";
 import { countriesOf } from "@/lib/discovery/countries";
-import { readJobPage } from "@/lib/discovery/job-page";
+import { readJobPage, statedDeadline } from "@/lib/discovery/job-page";
 import { looksRelevant } from "@/lib/discovery/select";
 import type { CareerSite } from "@/lib/discovery/types";
 import type { Sponsorship } from "@/lib/domain/mobility";
@@ -151,9 +151,9 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
       }
       vacancies++;
       const countries = countriesOf(job.places);
-      const fits = looksRelevant({ title: job.title, department: job.department, countries }) || looksRelevant({ title: job.title, department: workBehind(job.title, site.sector), countries });
+      const fits = !askingForMore(job.title) && [job.department, workBehind(job.title, site.sector)].some((department) => looksRelevant({ title: job.title, department, countries }));
       const over = job.deadline !== null && job.deadline < today;
-      const row = fits && !over ? await toRow(source, { ...job, externalId: id, company: null }, { description: job.description, readOn: today }, known.get(id), getRegister) : null;
+      const row = fits && !over ? await toRow(source, { ...job, externalId: id, company: site.brands ? job.company : null, deadline: statedDeadline(job) }, { description: job.description, readOn: today }, known.get(id), getRegister) : null;
       if (row) rows.push(row);
       else drop();
     } catch (error) {

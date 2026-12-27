@@ -26,21 +26,22 @@ export function unpackSitemap(bytes: Uint8Array): string | null {
 }
 
 /**
- * Reads a sitemap by looking for its three tags, from start to end. Declarations are never acted on, so an entity a file
+ * Reads a sitemap, or an RSS file in its place, by looking for its three tags, from start to end. Declarations are never acted on, so an entity a file
  * defines for itself stays plain text and no file can grow in memory. Null when it is not a sitemap, for example an error page.
  */
 export function parseSitemap(xml: string): Sitemap | null {
-  const root = /<([\w-]{1,20}:)?(urlset|sitemapindex)(?=[\s>/])/i.exec(xml);
+  const root = /<([\w-]{1,20}:)?(urlset|sitemapindex|rss)(?=[\s>/])/i.exec(xml);
   if (!root || /<html[\s>]/i.test(xml.slice(0, root.index))) return null;
-  const kind = root[2]!.toLowerCase() === "urlset" ? "pages" : "index";
-  const item = kind === "pages" ? "url" : "sitemap";
+  const kind = root[2]!.toLowerCase() === "sitemapindex" ? "index" : "pages";
+  // SuccessFactors gives some of its sites an RSS file at the address of the sitemap, with a <link> in each <item>.
+  const [item, address] = kind === "index" ? ["sitemap", "loc"] : root[2]!.toLowerCase() === "rss" ? ["item", "link"] : ["url", "loc"];
   // Prefixed tags such as <image:loc> are pictures, not pages, unless the whole file uses that prefix.
   const prefix = root[1] ?? "";
   const entries: SitemapEntry[] = [];
   const seen = new Set<string>();
   let complete = new RegExp(`</${prefix}${root[2]}\\s{0,20}>`, "i").test(xml.slice(-2000)) || /^[^<>]{0,1500}\/>/.test(xml.slice(root.index + 1, root.index + 1600));
   let current: { url: string | null; lastmod: string | null } | null = null;
-  const tags = new RegExp(`<(/?)${prefix}(${item}|loc|lastmod)(?=[\\s>/])[^<>]{0,500}>`, "gi");
+  const tags = new RegExp(`<(/?)${prefix}(${item}|${address}|lastmod)(?=[\\s>/])[^<>]{0,500}>`, "gi");
   tags.lastIndex = root.index + root[0].length;
   for (let tag = tags.exec(xml); tag; tag = tags.exec(xml)) {
     const closing = tag[1] === "/";
@@ -63,7 +64,7 @@ export function parseSitemap(xml: string): Sitemap | null {
     const end = xml.indexOf("</", from);
     if (end === -1) break;
     const value = decodeEntities(xml.slice(from, Math.min(end, from + 4000)).replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "")).trim();
-    if (name === "loc") current.url ??= webAddress(value);
+    if (name === address) current.url ??= webAddress(value);
     else current.lastmod ??= /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] ?? null;
     tags.lastIndex = end;
   }

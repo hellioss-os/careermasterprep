@@ -1,3 +1,4 @@
+import { daysBetween } from "@/lib/dates";
 import { decodeEntities, readHtml } from "@/lib/jobs/html";
 import { choosePosting, findPostings, isObject, list, parseJobText, readPosting, stated, type Json } from "@/lib/jobs/parse";
 import type { FeedPlace } from "./types";
@@ -10,11 +11,16 @@ export type JobPage = {
   employmentType: string | null;
   department: string | null;
   postedOn: string | null;
-  /** The last day it is open. It can be in the past: some sites leave a page up. */
+  /** The last day it is open, as the page's data has it. See `statedDeadline`. It can be in the past: some sites leave a page up. */
   deadline: string | null;
   description: string;
   url: string;
 };
+
+/** Career systems fill in half a year or more when the employer set no last day. Such a date is no deadline to show anyone. */
+const FILLED_IN_DAYS = 180;
+export const statedDeadline = ({ postedOn, deadline }: Pick<JobPage, "postedOn" | "deadline">): string | null =>
+  deadline && postedOn && daysBetween(postedOn, deadline) >= FILLED_IN_DAYS ? null : deadline;
 
 const LEAST_TEXT = 120;
 const MAX_PLACES = 12;

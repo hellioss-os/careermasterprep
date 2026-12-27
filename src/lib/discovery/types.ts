@@ -39,6 +39,8 @@ export type CareerSite = {
   lists?: RegExp;
   /** Which addresses are vacancies. */
   pages: RegExp;
+  /** The site serves several known brands of one group, so the name on each page is shown and not the group's. */
+  brands?: boolean;
   /** YYYY-MM-DD of the day it was last read from end to end by hand. */
   verifiedOn: string;
   /** See `Board`. */
