@@ -1,4 +1,87 @@
-# Release report, v5, 27 December 2026
+# Release report, job discovery, 27 December 2026
+
+**Live and tested: https://careermasterprep.vercel.app**
+
+| | |
+| --- | --- |
+| Code | `hellioss-os/careermasterprep`, branch `claude/pensive-mccarthy-qjxjcq`, commit `f09214f`. No pull request, because `main` does not exist yet. |
+| Vercel | team Hellioss, project `careermasterprep` |
+| Neon | the owner's own account, project `careermasterprep`. Two migrations (`0002`, `0003`) that only add. The snapshot `before-v5` is kept until 10 January 2027. The free plan allows one, so no second one was taken. |
+| Existing account | kept: 1 profile, 60 career facts, 1 document, 1 CV version, counted before and after |
+
+## Vacancies on the live site
+Counted on 27 December 2026 at 11:13 in Jakarta: **4,531 open vacancies of 154 companies.** Before this release there were 1,236.
+
+| Where from | Records | Checked on the employer's own page or feed |
+| --- | --- | --- |
+| Employers' own sites | 3,123 | all |
+| SmartRecruiters, Greenhouse, Ashby, Lever | 535, 378, 172, 151 | all |
+| Workday | 151 | all |
+| LinkedIn, through the search index | 21 | none, shown as unverified |
+| Glints, through the search index | 2 | none, shown as unverified |
+| JobStreet, Glassdoor, Indeed | 0 | |
+
+| Sponsorship | Vacancies |
+| --- | --- |
+| Confirmed in the vacancy's own words | 18 |
+| Potential, unverified | 352 |
+| Existing work authorization required | 220 |
+| No sponsorship | 85 |
+| Unknown | 3,856 |
+
+By country: Germany 876, United Kingdom 645, Singapore 340, Malaysia 334, Indonesia 307, France 307, Australia 167, and others. Among consulting firms: EY 458, Capgemini 446, Deloitte 363, PwC Germany and UK 187, BCG 116, Oliver Wyman 54, Roland Berger 42, Accenture 41,
+Kearney 22.
+
+The development site, where Workday set no such limit, had 6,008 open vacancies, 59 of them with confirmed sponsorship. JobStreet gave 5 there and Glassdoor 1.
+
+## Sources
+| Source | State | What was tested |
+| --- | --- | --- |
+| Greenhouse, SmartRecruiters, Ashby, Lever | **Works** | 74 employers' feeds, read on the live site |
+| Employers' own sites | **Works** | Sitemap, then single pages. Among them BCG, Accenture, Deloitte (Southeast Asia, Australia), EY, PwC Germany and UK, Capgemini, Oliver Wyman, Unilever, Nestlé, Procter & Gamble |
+| Workday | **In part** | The employer's own Workday address. Eight employers work: Kearney, FTI Consulting, RSM Australia, OCBC, Mizuho, Salesforce, Japfa and Kalbe. 40 employers on Workday's three largest systems, PwC's offices in Singapore, Indonesia and elsewhere among them, were read and checked on the development site, but Workday lets the live server's shared address read only a few pages before it says "slow down" (`docs/BLOCKERS.md`, item 10). |
+| LinkedIn | **In part** | Through the search index: link, title, place and a short excerpt. No page of LinkedIn is opened. |
+| JobStreet, Glints, Glassdoor | **In part, few** | The same. Most results are old, closed or do not name the employer, and those are left out. |
+| Indeed | **Not supported** | The search index does not name the employer, and the site forbids programs. Links can be added by hand with the text. |
+| SEEK Australia, JobsDB | **Not supported** | The same |
+| McKinsey, Bain, L.E.K., Simon-Kucher, KPMG UK, DBS, J.P. Morgan and others | **Not supported** | They refuse programs, do not answer, or list no vacancies for programs. The full list with reasons is in `docs/DISCOVERY_ARCHITECTURE.md`. |
+
+No platform is covered completely. The Jobs page says so, and shows the state of each source.
+
+## Verification
+| Check | Result |
+| --- | --- |
+| Type check and lint | clean |
+| Unit tests | 1,261 passed |
+| Database tests on the Neon `dev` branch | 155 passed |
+| Browser tests on a production build, desktop and phone size | 30 passed |
+| Live smoke test as a new person (`scripts/smoke.mjs`) | 19 of 19 passed |
+| Random live vacancies compared with the employer's own page, one for each employer | 40 of 40 open, with the same title. An earlier sample gave 23 of 24, and one page did not answer in time. |
+| Every "Confirmed sponsorship" on the live site compared with its page | 18 of 18, word for word |
+| Vercel runtime errors since the release | none |
+| Secrets or private CV content in the repository | none found |
+
+## Independent review
+A reviewer who had not written the code found 20 faults. All are fixed with tests, or decided and written down (`docs/DECISIONS.md`). The worst:
+- PwC writes "Available for Work Visa Sponsorship? Yes" or "No", and neither was read.
+- All of EY's vacancies in Singapore were thrown away because of how the address is written.
+- About 56 vacancies were shown as asking for existing work rights, because of lines about other posts, remote work or non-discrimination.
+- Different vacancies with one title were joined, so saving one could keep another one's text.
+- One odd page could close an open vacancy for two months.
+
+## Known limits
+- **Stated sponsorship is rare.** Most vacancies say nothing, and those stay "Unknown". The label comes from the words of the vacancy only. Whether a person gets a visa is decided by the employer and the state.
+- **Search results are not checked with the employer** until the employer's own page is found. Their fit is at most 80 of 100.
+- **The first reading of the largest employers' sites is not finished.** About 1,400 pages wait, the least promising ones last. The daily runs go on with them.
+- **Freshness:** a page is read again when the site says it changed, or after 21 days. In between, a vacancy counts as open while the employer's list still has it.
+- **Rules read text by its words.** Lines they cannot settle are shown to the person as they are.
+- **The search index needs a paid allowance for daily use.** The plan makes up to 15 searches a day, which is about 900 credits a month, and people's own searches come on top.
+- **The first scheduled runs of the new layers** had not come yet when this was written. The same addresses were called by hand and worked.
+- Not verified, and open items: `docs/BLOCKERS.md`.
+
+---
+
+# Release before, v5, 27 December 2026
 
 **Live and tested: https://careermasterprep.vercel.app**
 
@@ -6,7 +89,7 @@
 | --- | --- |
 | Code | `hellioss-os/careermasterprep`, branch `claude/pensive-mccarthy-qjxjcq`, commit `11e2eb1`. No pull request, because `main` does not exist yet. |
 | Vercel | team Hellioss, project `careermasterprep` |
-| Neon | the owner's (Daffa) account, project `careermasterprep`. A snapshot `before-v5` was taken first and expires on 10 January 2027. The migration only adds. |
+| Neon | the owner's own account, project `careermasterprep`. A snapshot `before-v5` was taken first and expires on 10 January 2027. The migration only adds. |
 | Existing account | kept, with its data |
 
 ## Test results
@@ -43,7 +126,7 @@ A reviewer who had not written the code found 17 faults before release. All are 
 other languages that ruled the person out but read "not stated", and vacancies the employer had closed that could still be prepared. It found no way to reach another person's data and no way to mark an application as sent for them.
 
 ## Known limits
-- Large consulting firms (McKinsey, BCG, Bain, Kearney, Deloitte, EY, KPMG, PwC, Accenture) have no public feed. LinkedIn, Indeed, Glassdoor, Glints and JobStreet are not read. Add those jobs by link or text.
+- *Corrected on 27 December:* this report said that large consulting firms have no public source. That was wrong. They have no feed, but most publish their vacancies on their own sites in a form for programs. See the release above.
 - Sponsorship is read by rules. 21 lines were too unclear and are shown to the person as they are. A saved job keeps the evidence of the day it was saved.
 - The truth check and the ranking work on words. They can miss a claim or a match that is worded unusually.
 - Links behind words in an uploaded PDF, such as "portfolio", are not carried over.
@@ -60,7 +143,7 @@ other languages that ruled the person out but read "not stated", and vacancies t
 | --- | --- |
 | Code | `hellioss-os/careermasterprep`, branch `claude/pensive-mccarthy-qjxjcq`, commit `d121c1e`. No pull request, because `main` does not exist yet. |
 | Vercel | team Hellioss, project `careermasterprep`, new because this repository had none. Region Singapore. |
-| Neon | the owner's (Daffa) account, project `careermasterprep`, Singapore. `main` branch is production, `dev` is for work and tests. |
+| Neon | the owner's own account, project `careermasterprep`, Singapore. `main` branch is production, `dev` is for work and tests. |
 | Data in production | none. The smoke test deleted its account. |
 
 ## Test results
