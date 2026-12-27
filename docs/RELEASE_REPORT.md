@@ -1,4 +1,58 @@
-# Release report, 26 December 2026
+# Release report, v5, 27 December 2026
+
+**Live and tested: https://careermasterprep.vercel.app**
+
+| | |
+| --- | --- |
+| Code | `hellioss-os/careermasterprep`, branch `claude/pensive-mccarthy-qjxjcq`, commit `11e2eb1`. No pull request, because `main` does not exist yet. |
+| Vercel | team Hellioss, project `careermasterprep` |
+| Neon | the owner's (Daffa) account, project `careermasterprep`. A snapshot `before-v5` was taken first and expires on 10 January 2027. The migration only adds. |
+| Existing account | kept, with its data |
+
+## Test results
+| Check | Result |
+| --- | --- |
+| Type check and lint | clean |
+| Unit tests | 997 passed |
+| Database tests on the Neon `dev` branch | 123 passed |
+| Browser tests on a production build | 22 passed, plus 3 set-up and clean-up steps |
+| Live smoke test (`scripts/smoke.mjs`) | 18 of 18 passed |
+| Vercel runtime errors in the last 24 hours | none |
+| Secrets or private CV content in the repository | none found |
+
+## What is new
+- **Discover:** vacancies from 74 public boards of 73 employers, read once a day. Stated sponsorship first, then roles open to the person, then unverified ones, then those that rule the person out, each with its reason.
+- **Sponsorship evidence:** exact words, link, date and country. The UK register makes a role "Possible, not verified", never more.
+- **Two CV layouts** rebuilt from the owner's references, tailoring per job, every saved version kept, and a check that nothing is cut without a word.
+- **Prepare several applications:** a CV and an optional cover letter for each, reviewed and approved by the person, who then applies on the employer's page.
+- **Tracker** with Prepared and Screening. **Gemini set-up steps** in Settings.
+
+## What the vacancies say
+On 26 December the test database held 1,236 open vacancies:
+
+| Sponsorship | Vacancies |
+| --- | --- |
+| Stated | 4 |
+| Possible, not verified | 221 |
+| Asks for work rights or citizenship | 107 |
+| Refused | 55 |
+| Not stated, or not clear | 849 |
+
+## Independent review
+A reviewer who had not written the code found 17 faults before release. All are fixed, with tests. The worst were a CV that could open with another person's contact details or with claims no fact supports, vacancies in
+other languages that ruled the person out but read "not stated", and vacancies the employer had closed that could still be prepared. It found no way to reach another person's data and no way to mark an application as sent for them.
+
+## Known limits
+- Large consulting firms (McKinsey, BCG, Bain, Kearney, Deloitte, EY, KPMG, PwC, Accenture) have no public feed. LinkedIn, Indeed, Glassdoor, Glints and JobStreet are not read. Add those jobs by link or text.
+- Sponsorship is read by rules. 21 lines were too unclear and are shown to the person as they are. A saved job keeps the evidence of the day it was saved.
+- The truth check and the ranking work on words. They can miss a claim or a match that is worded unusually.
+- Links behind words in an uploaded PDF, such as "portfolio", are not carried over.
+- The daily run is set up but its first scheduled start has not been seen yet. The same address was called by hand and worked.
+- Not verified, and open items: `docs/BLOCKERS.md`.
+
+---
+
+# Earlier release, 26 December 2026
 
 **Live and tested: https://careermasterprep.vercel.app**
 

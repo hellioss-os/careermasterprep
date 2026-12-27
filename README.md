@@ -4,6 +4,7 @@ A consulting-first workspace for job applications: jobs, eligibility and fit, tr
 
 Live: https://careermasterprep.vercel.app
 
+- Vacancies come from employers' own public feeds, each with its date and link. Sponsorship is claimed only with evidence.
 - Every score shows what it rests on, and every value a posting does not state says "Not stated".
 - A CV can be exported only when each line has a confirmed career fact behind it.
 - It never applies for you, and never signs in to or reads LinkedIn, Indeed or Glassdoor.
