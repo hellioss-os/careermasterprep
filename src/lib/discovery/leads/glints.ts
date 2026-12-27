@@ -30,19 +30,21 @@ export const readGlints: BoardReader = (url, rawTitle, excerpt) => {
   // "Lowongan kerja Business Analyst di Contoh. Full time, penempatan di Jakarta Selatan."
   const said = writtenAs(words, excerpt);
   const sentence = said && new RegExp(String.raw`^\s*(?:di|at)\s+(.+?)\.\s+${TERMS}`, "i").exec(excerpt.slice(said.end))?.[1];
-  if (sentence) company = sentence;
+  // "Deskripsi pekerjaan Management Trainee PT Contoh · …" and "Management Trainee. PT Contoh. Rp 6.000.000"
+  const listed = said && (/\bpekerjaan\s+$/i.test(excerpt.slice(0, said.end - said.text.length)) ? /^\s+([^·]{2,80}?)\s*·/ : /^\)?\.\s+([^·]{2,80}?)\.\s+Rp\s?\d/).exec(excerpt.slice(said.end))?.[1];
+  if (sentence ?? listed) company = (sentence ?? listed)!;
   const inTitle = writtenAs(words, title);
   const rest = inTitle ? title.slice(inTitle.end) : "";
   // The title goes on with the employer, and with the city after a comma.
   const after = /^\)?\s*(?:di|at|[-–])\s+(.+)$/i.exec(rest)?.[1];
   if (!company && after) {
     const cut = isCut(after);
-    const [name = "", ...place] = after.replace(/\s*(\.\.\.|…)\s*$/, "").split(/,\s+/);
-    if (!cut || place.length) company = name;
+    const [name = "", ...place] = after.replace(/\s*(\.\.\.|…)\s*$/, "").split(/,\s*/).filter((part, i) => i === 0 || part);
+    if (!cut || place.length || /,\s*(\.\.\.|…)\s*$/.test(after)) company = name;
     else {
       // Cut off inside the name. The excerpt often has all of it: "… (S1). PT Contoh Solusi · Jakarta Utara, DKI Jakarta."
       const start = writtenAs(slugWords(name), excerpt);
-      company = (start && /^([^·.|]*?)\s*(?:·|\.(?:\s|$))/.exec(excerpt.slice(start.end - start.text.length))?.[1]) ?? null;
+      company = (start && /^((?:PT\.\s*)?[^·.|]*?)\s*(?:·|\.(?:\s|$))/i.exec(excerpt.slice(start.end - start.text.length))?.[1]) ?? null;
     }
     if (!cut && place.length) location = place.join(", ");
   }

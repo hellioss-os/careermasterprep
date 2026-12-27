@@ -18,7 +18,8 @@ export const readJobStreet: BoardReader = (url, rawTitle) => {
   const title = withoutSite(rawTitle);
   const parts = title.split(/\s+\|\s+/);
   const place = parts.at(-2) ?? "";
-  const sure = parts.length >= 3 && !isCut(title) && (countriesFromText(place).length > 0 || /^[\p{L} .'-]+(, [\p{L} .'-]+)+$/u.test(place));
+  // A title with a "|" of its own makes four parts, and then the place has to look like one.
+  const sure = !isCut(title) && parts.length >= 3 && (parts.length === 3 || countriesFromText(place).length > 0 || /^[\p{L} .'-]+(, [\p{L} .'-]+)+$/u.test(place));
   const named = sure ? countriesFromText(place) : [];
   return {
     externalId: id,

@@ -21,22 +21,23 @@ export type PlannedQuery = {
   recent: boolean;
 };
 
-const ENGLISH: Record<Kind, string> = {
-  "management consulting": "graduate management consulting analyst consultant",
-  "strategy consulting": "strategy consulting associate analyst graduate",
-  "corporate strategy": "corporate strategy analyst intern strategic planning",
-  "business analyst": "junior business analyst graduate",
-  "commercial strategy": "commercial analyst graduate pricing business development",
-  "graduate programmes": "graduate programme management associate",
+/** Few words, because an index finds little for long ones on a single site. They take turns by the week. */
+const ENGLISH: Record<Kind, string[]> = {
+  "management consulting": ["management consulting graduate", "junior consultant"],
+  "strategy consulting": ["strategy consulting graduate", "strategy associate consultant"],
+  "corporate strategy": ["corporate strategy analyst", "strategy intern"],
+  "business analyst": ["business analyst graduate", "junior business analyst"],
+  "commercial strategy": ["commercial analyst graduate", "pricing analyst graduate"],
+  "graduate programmes": ["graduate programme", "management associate programme"],
 };
 /** Job posts in Indonesia mix both languages, so the words do as well. */
-const INDONESIAN: Record<Kind, string> = {
-  "management consulting": "konsultan manajemen junior consultant fresh graduate",
-  "strategy consulting": "strategy analyst associate consultant fresh graduate",
-  "corporate strategy": "corporate strategy analis perencanaan bisnis",
-  "business analyst": "business analyst analis bisnis fresh graduate",
-  "commercial strategy": "commercial analyst business development fresh graduate",
-  "graduate programmes": "management trainee lulusan baru fresh graduate",
+const INDONESIAN: Record<Kind, string[]> = {
+  "management consulting": ["junior consultant", "konsultan manajemen"],
+  "strategy consulting": ["strategy consultant", "strategy analyst"],
+  "corporate strategy": ["corporate strategy", "perencanaan strategis"],
+  "business analyst": ["business analyst", "analis bisnis"],
+  "commercial strategy": ["business development analyst", "commercial analyst"],
+  "graduate programmes": ["management trainee program", "program lulusan baru fresh graduate"],
 };
 const CITY: Record<string, string> = { ID: "Jakarta", SG: "Singapore", GB: "London", AU: "Sydney", MY: "Kuala Lumpur", IE: "Dublin", DE: "Berlin", NL: "Amsterdam", FR: "Paris", ES: "Madrid", BE: "Brussels", SE: "Stockholm" };
 
@@ -44,24 +45,28 @@ const CITY: Record<string, string> = { ID: "Jakarta", SG: "Singapore", GB: "Lond
 const SITES: Record<SearchOnlyPlatform, (country: string) => string | null> = {
   linkedin: (c) => (c === "US" ? "linkedin.com/jobs/view" : `${c === "GB" ? "uk" : c.toLowerCase()}.linkedin.com/jobs/view`),
   indeed: (c) => `${c === "GB" ? "uk" : c.toLowerCase()}.indeed.com/viewjob`,
-  glassdoor: (c) => ({ GB: "glassdoor.co.uk/job-listing", SG: "glassdoor.sg/job-listing", AU: "glassdoor.com.au/job-listing", IE: "glassdoor.ie/job-listing" })[c] ?? null,
+  glassdoor: (c) => (CITY[c] ? "glassdoor.com/job-listing" : null),
   glints: (c) => ({ ID: "glints.com/id/opportunities/jobs", SG: "glints.com/sg/opportunities/jobs" })[c] ?? null,
   jobstreet: (c) => ({ ID: "id.jobstreet.com/job", SG: "sg.jobstreet.com/job", MY: "my.jobstreet.com/job" })[c] ?? null,
 };
+const WORKDAY = "myworkdayjobs.com";
 /** Boards and collections of other people's vacancies. What the plan wants beyond the five boards is the employer itself. */
-const NOT_EMPLOYERS = ["linkedin.com", "indeed.com", "glassdoor.com", "glints.com", "jobstreet.com", "seek.com.au", "prosple.com", "gradconnection.com"];
+const NOT_EMPLOYERS = ["linkedin.com", "indeed.com", "glassdoor.com", "glints.com", "jobstreet.com", "mycareersfuture.gov.sg", "facebook.com", "brightnetwork.co.uk"];
 
 /** The year in which someone who applies now would start. */
 export const intakeYear = (now: Date) => now.getUTCFullYear() + (now.getUTCMonth() >= 6 ? 1 : 0);
 
-function planned(target: SearchTarget, kind: Kind, country: string, year: number): PlannedQuery | null {
-  const words = country === "ID" && target !== "company" ? INDONESIAN[kind] : ENGLISH[kind];
-  const programme = kind === "graduate programmes" && (country !== "ID" || target === "company") ? ` ${year}` : "";
-  if (target === "company") return { target, kind, country, recent: true, query: `${words}${programme} ${countryLabel(country)} careers apply ${NOT_EMPLOYERS.map((host) => `-site:${host}`).join(" ")}` };
+function planned(target: SearchTarget, kind: Kind, country: string, year: number, turn = 0): PlannedQuery | null {
+  const variants = country === "ID" && target !== "company" ? INDONESIAN[kind] : ENGLISH[kind];
+  const words = `${variants[turn % variants.length]}${kind === "graduate programmes" && (country !== "ID" || target === "company") ? ` ${year}` : ""}`;
+  // Workday serves the sites of thousands of employers, and its pages may be read.
+  if (target === "company") return { target, kind, country, recent: true, query: `site:${WORKDAY} ${words} ${countryLabel(country)}` };
   const site = SITES[target](country);
   if (!site) return null;
-  const place = target === "glassdoor" ? ` "Job in ${CITY[country]}"` : country === "ID" || target === "glints" || target === "jobstreet" ? "" : ` ${CITY[country] ?? countryLabel(country)}`;
-  return { target, kind, country, recent: target === "linkedin", query: `site:${site} ${words}${programme}${place}` };
+  const city = CITY[country] ?? countryLabel(country);
+  // Only with these words does the title of a Glassdoor page name the employer and the place.
+  if (target === "glassdoor") return { target, kind, country, recent: false, query: `site:${site} "hiring" ${words} "Job in ${city}"` };
+  return { target, kind, country, recent: target === "linkedin", query: `site:${site} ${words}${target === "glints" || target === "jobstreet" ? "" : ` ${city}`}` };
 }
 
 const EUROPE = ["DE", "NL", "IE", "FR", "ES", "BE", "SE"];
@@ -79,7 +84,7 @@ export function weekOfQueries(week: number, year: number): PlannedQuery[] {
     // These three seldom name the employer or the place, or show few single vacancies, so they get one search for each kind between them.
     [(["glassdoor", "indeed", "jobstreet"] as const)[(week + i) % 3]!, kind, ["GB", "SG", "ID"][(week + i) % 3]!],
   ]);
-  return wanted.flatMap(([target, kind, country]) => planned(target, kind, country, year) ?? []);
+  return wanted.flatMap(([target, kind, country]) => planned(target, kind, country, year, week) ?? []);
 }
 
 /** How many people look for each kind of work and in each country. Counts only, because the searches leave the app. */
@@ -118,7 +123,7 @@ export function planDay(now: Date, limit: number, interests: Interests = { kinds
   const list = weekOfQueries(Math.floor(day / WEEK), year);
   const wish = (q: PlannedQuery) => (interests.kinds[q.kind] ?? 0) * (interests.countries[q.country] ?? 0);
   const boards = ["linkedin", "glints", "jobstreet", "company"] as const;
-  const wished = KINDS.flatMap((kind) => Object.keys(interests.countries).flatMap((country) => boards.flatMap((target) => planned(target, kind, country, year) ?? [])))
+  const wished = KINDS.flatMap((kind) => Object.keys(interests.countries).flatMap((country) => boards.flatMap((target) => planned(target, kind, country, year, day) ?? [])))
     .filter((q) => wish(q) > 0)
     .sort((a, b) => wish(b) - wish(a) || (a.query < b.query ? -1 : 1));
 
@@ -153,9 +158,10 @@ export function widerQueries({ role, country }: { role: string; country: string 
   });
 }
 
-/** The platform a logged search was about. */
+/** What a logged search was about. */
 export function targetOf(query: string): SearchTarget | null {
   const site = /^site:(\S+)/.exec(query)?.[1];
   if (!site) return query.includes(" -site:") ? "company" : null;
+  if (site === WORKDAY) return "company";
   return (["linkedin", "indeed", "glassdoor", "glints", "jobstreet"] as const satisfies readonly Platform[]).find((p) => site.includes(`${p}.`)) ?? null;
 }

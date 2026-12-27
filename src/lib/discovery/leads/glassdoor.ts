@@ -3,7 +3,7 @@ import type { BoardReader } from "./types";
 import { isCut, restore, slugWords, withoutSite } from "./written";
 
 /** Glassdoor's own numbers for places, each seen beside the name of the place in a real result. */
-const PLACES: Record<string, string> = { IC2671300: "London, United Kingdom" };
+const PLACES: Record<string, string> = { IC2671300: "London, United Kingdom", IC3235921: "Singapore" };
 
 /** /job-listing/<title>-<employer>-JV_..KO0,19_KE20,23.htm?jl=<id>. The numbers say where the title and the employer stand. */
 export const readGlassdoor: BoardReader = (url, rawTitle) => {

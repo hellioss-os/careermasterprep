@@ -16,10 +16,11 @@ export function slugWords(part: string): string[] {
   return normalise(text).split(" ").filter(Boolean);
 }
 
-/** The piece of the text that has exactly these words in a row, as it is written there. */
-export function writtenAs(words: string[], text: string): { text: string; end: number } | null {
+/** The piece of the text that has exactly these words in a row, as it is written there. An address may say "and" for "&", or leave it out. */
+export function writtenAs(wanted: string[], text: string): { text: string; end: number } | null {
+  const words = wanted.filter((w) => w !== "and");
   if (!words.length) return null;
-  const tokens = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map((m) => ({ word: normalise(m[0]), at: m.index, end: m.index + m[0].length }));
+  const tokens = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map((m) => ({ word: normalise(m[0]), at: m.index, end: m.index + m[0].length })).filter((t) => t.word !== "and");
   const at = tokens.findIndex((_, i) => words.every((w, j) => tokens[i + j]?.word === w));
   if (at === -1) return null;
   const start = tokens[at]!.at;
@@ -30,15 +31,23 @@ export function writtenAs(words: string[], text: string): { text: string; end: n
   return { text: text.slice(start, end), end };
 }
 
-const UPPER = new Set("ai ag asean bcg bi bnp bv cbre cfo crm csr dbs dhl ebrd emea erp esg esop eu ey fmcg fp fs gcc ghd gic hr hsbc ibm ii ing it jll kpmg kpi ktp llc llp m&a mt nhs ntt ntuc nv ocbc odp plc pmo pr pt pwc qa rpa sa sap scb sea sme smbc sql tmt ubs uk uob us usa vp wtw".split(" "));
+const MIXED: Record<string, string> = { tiktok: "TikTok", mckinsey: "McKinsey", jpmorganchase: "JPMorganChase", jpmorgan: "JPMorgan", linkedin: "LinkedIn", paypal: "PayPal", youtube: "YouTube", ebay: "eBay", bytedance: "ByteDance", openai: "OpenAI", grabtaxi: "GrabTaxi", loreal: "L’Oréal" };
+const UPPER = new Set("ai ag asean bcg bi bnp bv cbre cfo crm csr dbs dhl ebrd emea erp esg esop eu ey fmcg fp fs gcc ghd gic hr hsbc ibm id ii ing it jll kpmg kpi ktp llc llp m&a mt nhs nri ntt ntuc nv ocbc odp plc pmo pr pt pwc qa rpa sa sap scb sea sme smbc sql tmt ubs uk uob us usa vp wsp wtw".split(" "));
 const LOWER = new Set("and of the for in at to with or on by di dan untuk".split(" "));
 /** Words of an address in ordinary writing. */
 export function spelled(words: string[]): string {
   const last = words.at(-1);
   // "boston-consulting-group-bcg" was written "Boston Consulting Group (BCG)".
   if (last && words.length > 2 && last === words.slice(0, -1).map((w) => w[0]).join("")) return `${spelled(words.slice(0, -1))} (${last.toUpperCase()})`;
-  return words.map((w, i) => (UPPER.has(w) ? w.toUpperCase() : w === "s" && i > 0 ? "’s" : i > 0 && LOWER.has(w) ? w : w[0]!.toUpperCase() + w.slice(1))).join(" ").replaceAll(" ’s", "’s");
+  return words
+    .map((w, i) => (MIXED[w] ?? (UPPER.has(w) ? w.toUpperCase() : w === "s" && i > 0 ? "’s" : i > 0 && LOWER.has(w) ? w : w[0]!.toUpperCase() + w.slice(1))))
+    .join(" ")
+    .replaceAll(" ’s", "’s")
+    .replace(/\b(\d{1,3}) 000\b/g, "$1,000");
 }
+
+/** A bracket whose end was cut off is taken out. */
+const closed = (text: string) => (text.lastIndexOf("(") > text.lastIndexOf(")") ? `${text.slice(0, text.lastIndexOf("("))}${text.slice(text.lastIndexOf("(") + 1)}` : text);
 
 /**
  * The words as one of the texts writes them. Where a text has only some of them in a row, its writing is used for those
@@ -53,7 +62,7 @@ export function restore(words: string[], texts: string[]): { text: string; seen:
     for (const text of texts)
       for (let i = 0; i + n <= words.length; i++) {
         const part = writtenAs(words.slice(i, i + n), text);
-        if (part) return { text: oneLine([spelled(words.slice(0, i)), part.text, spelled(words.slice(i + n))].filter(Boolean).join(" ")), seen: true };
+        if (part) return { text: closed(oneLine([spelled(words.slice(0, i)), part.text, spelled(words.slice(i + n))].filter(Boolean).join(" "))), seen: true };
       }
   return { text: spelled(words), seen: false };
 }

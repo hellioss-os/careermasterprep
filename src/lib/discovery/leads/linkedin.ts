@@ -8,8 +8,12 @@ const countryOfHost = (host: string) => {
   const code = /^([a-z]{2})\.linkedin\.com$/.exec(host)?.[1]?.toUpperCase();
   return code === "UK" ? "GB" : (code ?? null);
 };
-/** Capitalised names and commas. "in Singapore where you will …" is a sentence and not a place. */
-const PLACE = /^\s+in\s+(\p{Lu}[\p{L}'’-]*(?:,?\s(?:\p{Lu}[\p{L}'’-]*|of|and|upon|de|den|la|am))*)(?:\.(?:\s|$)|\s*\||$)/u;
+/** After the employer: " in London, England.", ", Jakarta." or " — Jakarta". "in Singapore where you will …" is a sentence and not a place. */
+const PLACE = /^(?:\s+in\s+|,\s+|\s+—\s+)(\p{Lu}[\p{L}'’-]*(?:,?\s(?:\p{Lu}[\p{L}'’-]*|of|and|upon|de|den|la|am))*)(?:\.(?:\s|$)|\s*\||$)/u;
+/** The board's own line below a vacancy, in the languages of the countries the app covers most. */
+const LINE = /\b(Full-time|Part-time|Contract|Temporary|Internship|Other|Penuh waktu|Paruh waktu|Kontrak|Sementara|Magang|Lainnya) (Entry level|Associate|Mid-Senior level|Director|Executive|Internship|Not Applicable|Tingkat pemula|Asosiasi|Senior tingkat menengah|Direktur|Eksekutif|Magang)\b/;
+const TYPES: Record<string, string> = { "Penuh waktu": "Full-time", "Paruh waktu": "Part-time", Kontrak: "Contract", Sementara: "Temporary", Magang: "Internship" };
+const LEVELS: Record<string, string> = { "Tingkat pemula": "Entry level", Asosiasi: "Associate", "Senior tingkat menengah": "Mid-Senior level", Direktur: "Director", Eksekutif: "Executive", Magang: "Internship" };
 
 /** /jobs/view/<title>-at-<employer>-<number>, and /jobs/view/<number> */
 export const readLinkedIn: BoardReader = (url, rawTitle, excerpt) => {
@@ -40,16 +44,15 @@ export const readLinkedIn: BoardReader = (url, rawTitle, excerpt) => {
     draft.title = hiring[2]!;
     draft.location = hiring[3] ?? null;
   }
-  // "Full-time Entry level role." is the board's own line.
-  const [, kind = null, level = null] = /\b(Full-time|Part-time|Contract|Temporary|Internship|Other) (Entry level|Associate|Mid-Senior level|Director|Executive|Internship|Not Applicable) role\b/.exec(excerpt) ?? [];
+  const [, kind = null, level = null] = LINE.exec(excerpt) ?? [];
   const named = draft.location ? countriesFromText(draft.location) : [];
   return {
     ...draft,
     location: draft.location && oneLine(draft.location),
     url: `https://${url.hostname}${url.pathname.replace(/\/$/, "")}`,
     countries: named.length ? named : host ? [host] : countriesFromText(draft.title ?? ""),
-    employmentType: kind === "Other" ? null : kind,
-    level,
-    closed: /\bno longer accepting applications\b/i.test(excerpt),
+    employmentType: kind && (/^(Other|Lainnya)$/.test(kind) ? null : (TYPES[kind] ?? kind)),
+    level: level && (LEVELS[level] ?? level),
+    closed: /\bno longer accepting applications\b|\btidak lagi menerima lamaran\b/i.test(excerpt),
   };
 };

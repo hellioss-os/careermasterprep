@@ -29,7 +29,7 @@ describe("the plan of searches", () => {
     expect(plan.filter((q) => q.country !== "MY").length).toBeGreaterThanOrEqual(9);
   });
   it("uses Indonesian words on Indonesian boards", () => {
-    expect(weekOfQueries(0, 2027).find((q) => q.target === "glints" && q.kind === "graduate programmes")!.query).toMatch(/lulusan baru/);
+    expect(weekOfQueries(0, 2027).find((q) => q.target === "glints" && q.kind === "graduate programmes")!.query).toMatch(/management trainee|lulusan baru/);
   });
   it("sends counts of people and never their words", () => {
     const interests = interestsOf([{ targetRoles: ["Strategy consultant for my friend Budi"], targetCountries: ["SG"] }]);
