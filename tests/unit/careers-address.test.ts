@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAREER_SITES } from "@/content/sources/careers";
 import { BOARDS } from "@/content/sources/boards";
-import { askingForMore, vacancyId, wordsIn, workBehind, worthReading } from "@/lib/discovery/career-address";
+import { askingForMore, placeInAddress, vacancyId, wordsIn, workBehind, worthReading } from "@/lib/discovery/career-address";
 import { searchOnlyPlatform } from "@/lib/discovery/search-only";
 
 const WD = "https://example.wd3.myworkdayjobs.com/Campus/job";
@@ -50,6 +50,18 @@ describe("the address of a vacancy", () => {
   });
 });
 
+describe("the place in an address", () => {
+  it("is what stands before the title", () => {
+    expect(placeInAddress(`${SF}/Hamburg-Global-Transport-Consultant-HH-20457/1379719255/`, "Global Transport Consultant")).toEqual({ text: "Hamburg", country: "DE" });
+    expect(placeInAddress(`${SF}/Selangor-Commercial-Management-Trainee-10/1371245100/`, "Commercial Management Trainee")).toEqual({ text: "Selangor", country: "MY" });
+  });
+  it("is not made up", () => {
+    expect(placeInAddress(`${SF}/South-West-Oral-Care-Consultant/1/`, "Oral Care Consultant")).toBeNull();
+    expect(placeInAddress(`${SF}/Global-Transport-Consultant/1/`, "Global Transport Consultant")).toBeNull();
+    expect(placeInAddress(`${SF}/London-Analyst/1/`, "Something Else Entirely")).toBeNull();
+  });
+});
+
 describe("titles", () => {
   it("knows who is meant by a bare one", () => {
     expect(workBehind("Associate", "consulting")).toBe("Consulting");
@@ -74,7 +86,7 @@ describe("the list of sites", () => {
       for (const url of site.sitemaps) {
         expect(new URL(url).protocol).toBe("https:");
         expect(searchOnlyPlatform(new URL(url).hostname)).toBeNull();
-        expect(url.includes("myworkdayjobs.com")).toBe(site.platform === "workday");
+        expect(/\.myworkday(jobs|site)\.com\//.test(url)).toBe(site.platform === "workday");
       }
       expect(new Set(site.sitemaps.map((u) => new URL(u).hostname)).size).toBe(1);
     }

@@ -66,10 +66,17 @@ describe("a vacancy on an employer's own page", () => {
   it.each([
     ["Sydney, NSW, AU, 2000", "AU"],
     ["Makati, PH", "PH"],
+    ["SG", "SG"],
     ["Dubai, ARE", "AE"],
     ["London, GB, SE1 2AF", "GB"],
   ])("knows the country of %s", (place, code) => {
     expect(countriesOf(readJobPage(micro("", undefined, `<meta itemprop="streetAddress" content="${place}">`), URL_)!.places)).toEqual([code]);
+  });
+
+  it("knows a template that names only its parts", () => {
+    const html = `<div class="jobDisplayShell" itemscope="itemscope"><h1><span itemprop="title">Consultant Restructuring -</span></h1><span itemprop="description">${text}</span>
+      <span data-careersite-propertyid="dept">Strategy</span><span data-careersite-propertyid="location"><p>München</p></span></div>`;
+    expect(readJobPage(html, URL_)).toMatchObject({ title: "Consultant Restructuring", department: "Strategy", places: [{ text: "München", country: null }] });
   });
 
   it("uses a labelled place when the data has none, and not that of a similar vacancy", () => {

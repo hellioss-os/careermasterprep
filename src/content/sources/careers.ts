@@ -2,13 +2,13 @@ import type { CareerSite } from "@/lib/discovery/types";
 
 const VERIFIED = "2026-12-27";
 
-type More = Partial<Pick<CareerSite, "pages" | "ukRegisterName" | "lists" | "brands">>;
+type More = Partial<Pick<CareerSite, "pages" | "ukRegisterName" | "lists" | "brands" | "country">>;
 const site = (board: string, company: string, sector: CareerSite["sector"], sitemaps: string[], more: More = {}): CareerSite => ({
   adapter: "careers",
   board,
   company,
   sector,
-  platform: sitemaps[0]!.includes(".myworkdayjobs.com/") ? "workday" : "company",
+  platform: sitemaps[0]!.includes(".myworkday") ? "workday" : "company",
   sitemaps,
   pages: /\/job\//,
   verifiedOn: VERIFIED,
@@ -28,9 +28,8 @@ export const CAREER_SITES: CareerSite[] = [
   site("ey", "EY", "consulting", ["https://careers.ey.com/sitemap.xml"], { ukRegisterName: "Ernst & Young" }),
   site("deloitte-sea", "Deloitte Southeast Asia", "consulting", ["https://jobs.sea.deloitte.com/sitemap.xml"]),
   site("deloitte-au", "Deloitte Australia", "consulting", ["https://jobs.deloitte.com.au/sitemap.xml"]),
-  site("deloitte-de", "Deloitte Germany", "consulting", ["https://jobs.deloitte.de/sitemap.xml"]),
+  site("deloitte-de", "Deloitte Germany", "consulting", ["https://jobs.deloitte.de/sitemap.xml"], { country: "DE" }),
   workday("deloitteie.wd3", "deloitte-ie", "Deloitte Ireland", "consulting", ["Early_Careers", "experienced_professionals"]),
-  site("kpmg-de", "KPMG Germany", "consulting", ["https://jobs.kpmg.de/sitemap.xml"]),
   site("bcg", "Boston Consulting Group", "consulting", ["https://careers.bcg.com/global/en/sitemap_index.xml"], { ukRegisterName: "The Boston Consulting Group UK LLP" }),
   workday("kearney.wd504", "kearney", "Kearney", "consulting", ["External"], { ukRegisterName: "A T Kearney Limited" }),
   site("marsh", "Marsh McLennan", "consulting", ["https://careers.marsh.com/global/en/sitemap_index.xml"], { brands: true }),
@@ -42,7 +41,6 @@ export const CAREER_SITES: CareerSite[] = [
   workday("fticonsulting.wd108", "fti", "FTI Consulting", "consulting", ["FTIConsultingCareers", "CompassLexeconCareers"], { ukRegisterName: "FTI Consulting LLP" }),
   site("wtw", "WTW", "consulting", ["https://careers.wtwco.com/sitemap.xml"], { pages: /\/jobs\/./ }),
   site("gartner", "Gartner", "research", ["https://jobs.gartner.com/sitemap.xml"], { pages: /\/jobs\/job\//, ukRegisterName: "Gartner UK Limited" }),
-  workday("brunswick.wd1", "brunswick", "Brunswick Group", "consulting", ["search"]),
 
   // Consumer goods and retail
   site("unilever", "Unilever", "consumer goods", ["https://careers.unilever.com/sitemap.xml"], { ukRegisterName: "Unilever UK Limited" }),
@@ -56,7 +54,7 @@ export const CAREER_SITES: CareerSite[] = [
   site("colgate", "Colgate-Palmolive", "consumer goods", ["https://jobs.colgate.com/sitemap.xml"]),
   workday("coke.wd1", "coca-cola", "The Coca-Cola Company", "consumer goods", ["coca-cola-careers"]),
   workday("diageo.wd3", "diageo", "Diageo", "consumer goods", ["Diageo_Careers"], { ukRegisterName: "Diageo plc" }),
-  workday("mdlz.wd3", "mondelez", "Mondelez International", "consumer goods", ["recruiting"]),
+  site("mondelez", "Mondelez International", "consumer goods", ["https://wd3.myworkdaysite.com/recruiting/mdlz/External/siteMap.xml"], { ukRegisterName: "Mondelez UK Limited" }),
   workday("kalbe.wd102", "kalbe", "Kalbe", "health", ["External"]),
   workday("japfa.wd102", "japfa", "Japfa", "consumer goods", ["External"]),
   workday("goldenagri.wd3", "sinar-mas-agribusiness", "Sinar Mas Agribusiness and Food", "consumer goods", ["SMART_Careers", "GAR_InternationalCareers", "SMART_InternationalCareers"]),

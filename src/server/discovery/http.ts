@@ -128,7 +128,7 @@ export function createReader(options: ReaderOptions = {}): Reader {
     slowTo: (ms) => {
       pauseMs = Math.max(pauseMs, ms);
     },
-    open: (url) => request(url, "text/html, application/xhtml+xml, application/xml, text/plain;q=0.8", "manual"),
+    open: (url) => request(url, "text/html, application/xhtml+xml, application/xml, text/plain;q=0.8, */*;q=0.5", "manual"),
     text: (url) => text(url),
     json: async (url) => {
       const answer = await text(url, "application/json");

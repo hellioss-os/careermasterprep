@@ -1,7 +1,7 @@
 import { normalise } from "@/lib/jobs/text";
 import { countriesFromText } from "./countries";
 import { careerStage, familiesOf, inKeptCountry } from "./select";
-import type { Sector } from "./types";
+import type { FeedPlace, Sector } from "./types";
 
 /* What the address of a vacancy says before the page is read. Career systems write the place and the title into it. */
 
@@ -20,7 +20,7 @@ export function vacancyId(address: string): string {
   const last = parts.at(-1) ?? "";
   const asked = ["id", "jobId", "job_id", "pid", "jobid"].map((name) => url.searchParams.get(name)).find((v) => v && /\d/.test(v));
   const id =
-    (url.hostname.endsWith(".myworkdayjobs.com") && /_([A-Za-z]*[-_]?\d[\w-]*)$/.exec(last)?.[1]) ||
+    (/\.myworkday(jobs|site)\.com$/.test(url.hostname) && /_([A-Za-z]*[-_]?\d[\w-]*)$/.exec(last)?.[1]) ||
     asked ||
     /^\d{4,}$/.exec(last)?.[0] ||
     // "/job/R172154/Manager-Partner-Excellence" and "/job/563774612942071-consultant-guangzhou"
@@ -42,6 +42,20 @@ export function wordsIn(address: string): string {
     .replace(/_[A-Za-z]*[-_]?\d[\w-]*$/, "")
     .replace(/[-_+\s]+/g, " ")
     .trim();
+}
+
+/**
+ * The place a SuccessFactors address starts with, as in "/job/Hamburg-Transport-Consultant-20457/1379719255/", for pages
+ * that do not state one themselves. Null when the words before the title name no country the app knows.
+ */
+export function placeInAddress(address: string, title: string): FeedPlace | null {
+  const words = wordsIn(address);
+  const start = normalise(title).slice(0, 15);
+  const at = start.length < 5 ? -1 : normalise(words).indexOf(start);
+  if (at < 2) return null;
+  const text = words.slice(0, at).trim();
+  const [country] = countriesFromText(text);
+  return country && normalise(words).length === words.length ? { text, country } : null;
 }
 
 /** Places outside the countries this app keeps, as addresses name them. Only used to save a request, never to describe a vacancy. */

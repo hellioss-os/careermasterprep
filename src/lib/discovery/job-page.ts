@@ -46,7 +46,7 @@ export function readJobPage(html: string, url: string): JobPage | null {
   const at = page.text.indexOf(draft.description.slice(0, 60));
   if (EXPIRED.test(page.text.slice(0, at === -1 ? 600 : Math.min(at, 2000)))) return null;
   return {
-    title: draft.title.slice(0, 300),
+    title: draft.title.replace(/[\s|–-]+$/, "").slice(0, 300),
     company: draft.company,
     places: placesOf(posting) ?? labelledPlace(before(page.text, draft.description)),
     employmentType: draft.employmentType,
@@ -77,12 +77,14 @@ const THREE_LETTERS: Record<string, string> = Object.fromEntries(
     .map((pair) => pair.split(" ")),
 );
 const lastCountry = (text: string): string | null => {
-  const code = COUNTRY_LAST.exec(text)?.[1];
+  const code = /^[A-Z]{2}$/.test(text) ? text : COUNTRY_LAST.exec(text)?.[1];
   return code ? (code.length === 2 ? code : (THREE_LETTERS[code] ?? null)) : null;
 };
 
 function placesOf(posting: Json): FeedPlace[] | null {
-  const addresses = list(posting.jobLocation).flatMap((place) => (isObject(place) ? list(place.address ?? place.name) : [place]));
+  const given = list(posting.jobLocation);
+  // A page can give its place twice, as data and as words. The data has the country.
+  const addresses = (given.some(isObject) ? given.filter(isObject) : given).flatMap((place) => (isObject(place) ? list(place.address ?? place.name) : [place]));
   const places = addresses.flatMap((address): FeedPlace[] => {
     if (!isObject(address)) {
       const text = part(address);
@@ -163,9 +165,14 @@ const attribute = (attrs: string, name: string): string | null => {
 /** SuccessFactors writes "Fri Dec 04 02:01:00 UTC 2026". */
 const plainDate = (value: string) => value.replace(/^\s*[a-z]{3} ([a-z]{3}) (\d{1,2}) [\d:]{5,8} [\w+:-]{1,9} (\d{4})\s*$/i, "$2 $1 $3");
 
+/** The vacancy on a SuccessFactors page. Some employers' templates leave out what type of item it is. */
+const SHELL = /class\s{0,5}=\s{0,5}["']jobDisplayShell["']/;
+/** And some name the place and department only in an attribute of that system. */
+const SYSTEM_NAMES: Record<string, string> = { location: "jobLocation", city: "jobLocation", dept: "occupationalCategory" };
+
 /** JobPosting microdata in the shape of JSON-LD, so that one reader serves both. */
 function microdataPostings(html: string): Json[] {
-  if (!/itemtype\s{0,5}=\s{0,5}["']?https?:\/\/schema\.org\/JobPosting/i.test(html)) return [];
+  if (!/itemtype\s{0,5}=\s{0,5}["']?https?:\/\/schema\.org\/JobPosting/i.test(html) && !SHELL.test(html)) return [];
   const found: Json[] = [];
   type Open = { tag: string; depth: number; from: number; prop: string | null; value: string | null; item: Json | null };
   const open: Open[] = [];
@@ -192,8 +199,8 @@ function microdataPostings(html: string): Json[] {
     }
     const empty = VOID.has(tag.name);
     if (!empty) for (const o of open) if (o.tag === tag.name) o.depth++;
-    if (!/item(prop|scope)/i.test(tag.attrs) || open.length > 100) continue;
-    const prop = attribute(tag.attrs, "itemprop");
+    if (!/item(prop|scope)|careersite-propertyid/i.test(tag.attrs) || open.length > 100) continue;
+    const prop = attribute(tag.attrs, "itemprop") ?? SYSTEM_NAMES[attribute(tag.attrs, "data-careersite-propertyid") ?? ""] ?? null;
     const value = attribute(tag.attrs, "content") ?? (tag.name === "time" ? attribute(tag.attrs, "datetime") : /^(a|link)$/.test(tag.name) ? attribute(tag.attrs, "href") : null);
     if (empty) {
       if (prop && value) give(prop, plainDate(value));
@@ -202,7 +209,7 @@ function microdataPostings(html: string): Json[] {
     let item: Json | null = null;
     if (attribute(tag.attrs, "itemscope") !== null) {
       item = { "@type": (attribute(tag.attrs, "itemtype") ?? "").trim() };
-      if (/schema\.org\/JobPosting$/i.test(item["@type"] as string) && found.length < 200) found.push(item);
+      if ((/schema\.org\/JobPosting$/i.test(item["@type"] as string) || (!item["@type"] && SHELL.test(tag.attrs))) && found.length < 200) found.push(item);
     }
     open.push({ tag: tag.name, depth: 1, from: tag.end, prop, value, item });
   }

@@ -1,4 +1,3 @@
-import fs from "node:fs"; import {parseSitemap} from "@/lib/discovery/sitemap"; import {worthReading,wordsIn} from "@/lib/discovery/career-address";
-const m=parseSitemap(fs.readFileSync("/tmp/claude-0/s/184184154939/scratchpad/ey.xml","utf8"))!; const g:Record<string,string[]>={};
-for(const e of m.entries){(g[String(worthReading(e.url))]??=[]).push(wordsIn(e.url))}
-for(const k in g){console.log("##",k,g[k]!.length); for(let i=0;i<28;i++)console.log("  ",g[k]![Math.floor(Math.random()*g[k]!.length)])}
+import fs from "node:fs"; import {parseRegister} from "@/lib/discovery/register"; import {CAREER_SITES} from "@/content/sources/careers";
+const names=CAREER_SITES.flatMap(s=>s.ukRegisterName??[]); const e=parseRegister(fs.readFileSync("/tmp/claude-0/s/184184154939/scratchpad/reg/r.csv","utf8"),names)!; const got=new Set(e.map(x=>x.name.trim().toLowerCase()));
+console.log(names.length, names.filter(n=>!got.has(n.toLowerCase())), CAREER_SITES.length);
