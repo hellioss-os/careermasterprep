@@ -15,5 +15,5 @@ export type WiderResult = { status: "done"; found: number; added: number } | { s
 
 /** Stands in until `searchWider` of `@/server/discovery/actions` is there. It searches nothing and says so. */
 export async function searchWider(_: { role: string; country: string | null }): Promise<ActionResult<WiderResult>> {
-  return { ok: true, data: { status: "unconfigured", message: "The search index is not set up on this site yet, so nothing was searched." } };
+  return { ok: true, data: { status: "unconfigured", message: "Searching wider is not connected on this site yet, so nothing was searched." } };
 }

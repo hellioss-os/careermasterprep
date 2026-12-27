@@ -76,7 +76,7 @@ test("the Gemini steps link to the official pages and have no field for a key", 
   await signUp(page, newEmail("gemini"));
   await page.goto("/settings/integrations");
   await expect(page.locator('main a[href="https://aistudio.google.com/app/apikey"]')).toBeVisible();
-  await expect(page.locator('main a[href="https://vercel.com/hellioss/careermasterprep/settings/environment-variables"]')).toBeVisible();
+  await expect(page.locator('main a[href="https://vercel.com/hellioss/careermasterprep/settings/environment-variables"]').first()).toBeVisible();
   await expect(page.locator("main input, main textarea")).toHaveCount(0);
   const index = page.getByRole("listitem").filter({ hasText: "Search index (Firecrawl)" }).first();
   // The steps stand there exactly when there is no key.
