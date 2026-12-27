@@ -1,7 +1,7 @@
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/refresh/route";
-import { careerFacts, db, dismissedPostings, jobFits, jobs, postings, profiles, sourceChecks } from "@/db";
+import { careerFacts, db, dismissedPostings, jobFits, jobs, postings, profiles, sourceChecks, syncLog } from "@/db";
 import type { CurrentUser } from "@/lib/auth/user";
 import type { Board } from "@/lib/discovery/types";
 import type { RecommendationFilters } from "@/lib/domain/discovery";
@@ -58,6 +58,7 @@ describeDb("discovery", () => {
     await Promise.all(cleanups.map((c) => c()));
     await db().delete(postings).where(like(postings.board, `test-${run}-%`));
     await db().delete(sourceChecks).where(like(sourceChecks.board, `test-${run}-%`));
+    await db().delete(syncLog).where(like(syncLog.board, `test-${run}-%`));
   });
 
   it("stores what is relevant, closes what a board stops listing, and never on a failure", async () => {

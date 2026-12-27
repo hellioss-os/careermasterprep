@@ -19,6 +19,7 @@ describe("kind of work", () => {
     ["Legal Counsel, Commercial", null, []],
     ["Sales Assistant", null, []],
     ["Recruitment Consultant", null, []],
+    ["Tax & Legal Intern, Business Tax", null, ["finance"]],
     ["Quantitative Trader", null, []],
   ])("%s in %s", (title, department, expected) => expect(familiesOf(title, department)).toEqual(expected));
 });
@@ -36,6 +37,8 @@ describe("career stage", () => {
     ["Associate", 0, "early"],
     ["Consultant", 2, "early"],
     ["Consultant", null, "unclear"],
+    ["SR&T Consultant", null, "unclear"],
+    ["Sr. Analyst", null, "senior"],
     ["Consultant", 4, "senior"],
     ["Business Analyst", 5, "senior"],
     ["Consultant (experienced)", 1, "senior"],

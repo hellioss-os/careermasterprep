@@ -24,6 +24,13 @@ const ALIASES: Record<string, string[]> = {
   AU: ["new south wales", "queensland", "tasmania"],
   IE: ["republic of ireland", "eire"],
   HK: ["hong kong sar"],
+  // Not markets, but a feed that names them must not be read as a market whose name is part of theirs.
+  TT: ["trinidad and tobago", "port of spain"],
+  TR: ["turkey", "turkiye"],
+  VN: ["viet nam"],
+  KR: ["korea", "korea republic of", "republic of korea"],
+  TW: ["taiwan province of china"],
+  RU: ["russian federation"],
 };
 /** Large cities in the markets. A name shared with a large place elsewhere is settled by the rest of the text. */
 const CITIES: Record<string, string> = {

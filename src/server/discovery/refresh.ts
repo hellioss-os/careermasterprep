@@ -10,6 +10,7 @@ import { findRegisterFile, parseRegister, registerKey } from "@/lib/discovery/re
 import { careerStage, looksRelevant, yearsAsked } from "@/lib/discovery/select";
 import { readSponsorship, withRegister, type Register } from "@/lib/discovery/sponsorship";
 import type { Board, FeedPosting, StoredRequirements } from "@/lib/discovery/types";
+import type { FoundVia, Platform, SourceAdapter } from "@/lib/domain/discovery";
 import { textLanguage, withWrittenLanguage } from "@/lib/discovery/written-language";
 import type { Sponsorship } from "@/lib/domain/mobility";
 import { UserError } from "@/lib/errors";
@@ -17,6 +18,7 @@ import { roleKey } from "@/lib/jobs/links";
 import { findRequirements, toStored } from "@/lib/jobs/requirements";
 import { adapters, readBoard } from "./adapters";
 import { createReader, SourceProblem, type Reader, type ReaderOptions } from "./http";
+import { logSync } from "./log";
 
 const MAX_DESCRIPTION = 20_000;
 const ROWS_PER_WRITE = 25;
@@ -36,16 +38,19 @@ export type RefreshOptions = {
   reader?: ReaderOptions;
 };
 
+/** What every layer has to say about where its vacancies come from. */
+export type VacancySource = { adapter: SourceAdapter; board: string; company: string; platform: Platform; via: FoundVia; ukRegisterName?: string };
+
 const keyOf = (b: { adapter: string; board: string }) => `${b.adapter}/${b.board}`;
 
 /** Read once in a run, and only when a vacancy needs it. Null when the register could not be read. */
-function registerLoader(boards: Board[], options: ReaderOptions) {
+export function registerLoader(names: string[], options: ReaderOptions) {
   let loaded: Promise<Register | null> | undefined;
   const load = async (): Promise<Register | null> => {
     const reader = createReader(options);
     try {
       const file = findRegisterFile(await reader.text(REGISTER_PAGE));
-      const entries = file && parseRegister(await reader.text(file.url), boards.flatMap((b) => b.ukRegisterName ?? []));
+      const entries = file && parseRegister(await reader.text(file.url), names);
       return entries ? { url: REGISTER_PAGE, date: file.date, entries } : null;
     } catch (error) {
       if (error instanceof SourceProblem) return null;
@@ -55,18 +60,85 @@ function registerLoader(boards: Board[], options: ReaderOptions) {
   return { get: () => (loaded ??= load()), peek: () => loaded ?? Promise.resolve(null) };
 }
 
+export type GetRegister = () => Promise<Register | null>;
+
 type Stored = { externalId: string; description: string; sponsorship: Sponsorship; /** The day its text was read. */ readOn: string };
-type Row = typeof postings.$inferInsert;
+export type PostingRow = typeof postings.$inferInsert;
+/** The day the text of a stored vacancy was read. */
+export const readOnOf = sql<string>`coalesce(${postings.requirements}->>'readOn', ${postings.firstSeenAt}::date::text)`;
+
+const excluded = (name: string) => sql.raw(`excluded.${name}`);
+/** Adds vacancies, or brings those already known up to date and opens them again. Every layer stores through this. */
+export async function storeRows(rows: PostingRow[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += ROWS_PER_WRITE) {
+    await db()
+      .insert(postings)
+      .values(rows.slice(i, i + ROWS_PER_WRITE))
+      .onConflictDoUpdate({
+        target: [postings.adapter, postings.board, postings.externalId],
+        set: {
+          title: excluded("title"),
+          company: excluded("company"),
+          location: excluded("location"),
+          countries: excluded("countries"),
+          employmentType: excluded("employment_type"),
+          department: excluded("department"),
+          url: excluded("url"),
+          platform: excluded("platform"),
+          via: excluded("via"),
+          applyUrl: excluded("apply_url"),
+          description: excluded("description"),
+          textKind: excluded("text_kind"),
+          verification: excluded("verification"),
+          verifiedAt: excluded("verified_at"),
+          postedOn: excluded("posted_on"),
+          deadline: excluded("deadline"),
+          sponsorship: excluded("sponsorship"),
+          requirements: excluded("requirements"),
+          dedupeKey: excluded("dedupe_key"),
+          lastSeenAt: excluded("last_seen_at"),
+          closedAt: sql`null`,
+        },
+      });
+  }
+}
+export const storeRow = (row: PostingRow): Promise<void> => storeRows([row]);
+
+/** Marks these vacancies of one source as closed and says how many were still open. They stay, because people may have saved them. */
+export async function closeMissing(source: { adapter: SourceAdapter; board: string }, externalIds: string[], more?: SQL): Promise<number> {
+  let closed = 0;
+  for (let i = 0; i < externalIds.length; i += 500) {
+    const rows = await db()
+      .update(postings)
+      .set({ closedAt: new Date() })
+      .where(and(eq(postings.adapter, source.adapter), eq(postings.board, source.board), inArray(postings.externalId, externalIds.slice(i, i + 500)), isNull(postings.closedAt), more))
+      .returning({ id: postings.id });
+    closed += rows.length;
+  }
+  return closed;
+}
+
+type Check = { ok: true; openRoles: number } | { ok: false; problem: string };
+/** The latest state of a source. A failure leaves the number of open roles as it was. */
+export async function saveCheck({ adapter, board, company }: { adapter: SourceAdapter; board: string; company: string }, check: Check): Promise<void> {
+  const values = { company, problem: null, ...check, checkedAt: new Date() };
+  await db().insert(sourceChecks).values({ adapter, board, ...values }).onConflictDoUpdate({ target: [sourceChecks.adapter, sourceChecks.board], set: values });
+}
+
+/** The log helps to trace a failure. It must never cause one. */
+export async function logQuietly(entry: Parameters<typeof logSync>[0]): Promise<void> {
+  try {
+    await logSync(entry);
+  } catch (error) {
+    console.error("discovery: writing the log failed", error instanceof Error ? error.name : "unknown");
+  }
+}
 
 async function refreshBoard(board: Board, reader: Reader, getRegister: () => Promise<Register | null>): Promise<BoardReport> {
   const where = and(eq(postings.adapter, board.adapter), eq(postings.board, board.board));
   const report: BoardReport = { adapter: board.adapter, board: board.board, ok: true, problem: null, listed: 0, stored: 0, closed: 0, finished: true };
   const fail = async (problem: string): Promise<BoardReport> => {
-    const check = { ok: false, problem, checkedAt: new Date() };
-    await db()
-      .insert(sourceChecks)
-      .values({ adapter: board.adapter, board: board.board, company: board.company, ...check })
-      .onConflictDoUpdate({ target: [sourceChecks.adapter, sourceChecks.board], set: { company: board.company, ...check } });
+    await saveCheck(board, { ok: false, problem });
     return { ...report, ok: false, problem };
   };
 
@@ -76,14 +148,14 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
     if (reader.timeLeft() < 1000) return { ...report, ok: false, problem: feed.problem, finished: false };
     return fail(feed.problem);
   }
-  const now = new Date();
-  const today = todayIn("UTC", now);
+  const today = todayIn("UTC", new Date());
+  const source: VacancySource = { ...board, platform: board.adapter === "arbeitnow" ? "company" : board.adapter, via: "feed" };
   report.listed = feed.postings.length;
   const stored = new Map(
-    (await db().select({ externalId: postings.externalId, description: postings.description, sponsorship: postings.sponsorship, readOn: sql<string>`coalesce(${postings.requirements}->>'readOn', ${postings.firstSeenAt}::date::text)` }).from(postings).where(where)).map((r): [string, Stored] => [r.externalId, r]),
+    (await db().select({ externalId: postings.externalId, description: postings.description, sponsorship: postings.sponsorship, readOn: readOnOf }).from(postings).where(where)).map((r): [string, Stored] => [r.externalId, r]),
   );
 
-  const rows: Row[] = [];
+  const rows: PostingRow[] = [];
   const kept = new Set<string>();
   /** Still listed but not read this time. They must be neither stored nor dropped. */
   const unread = new Set<string>();
@@ -120,90 +192,67 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
       else text.description = fresh;
     }
     if (!text.description) continue;
-    const row = await toRow(board, posting, text, countries, before, getRegister, now, today);
+    const row = await toRow(source, posting, text, before, getRegister);
     if (!row) continue;
     kept.add(posting.externalId);
     rows.push(row);
   }
 
-  for (let i = 0; i < rows.length; i += ROWS_PER_WRITE) {
-    const excluded = (name: string) => sql.raw(`excluded.${name}`);
-    await db()
-      .insert(postings)
-      .values(rows.slice(i, i + ROWS_PER_WRITE))
-      .onConflictDoUpdate({
-        target: [postings.adapter, postings.board, postings.externalId],
-        set: {
-          title: excluded("title"),
-          company: excluded("company"),
-          location: excluded("location"),
-          countries: excluded("countries"),
-          employmentType: excluded("employment_type"),
-          department: excluded("department"),
-          url: excluded("url"),
-          platform: excluded("platform"),
-          applyUrl: excluded("apply_url"),
-          verifiedAt: excluded("verified_at"),
-          description: excluded("description"),
-          postedOn: excluded("posted_on"),
-          sponsorship: excluded("sponsorship"),
-          requirements: excluded("requirements"),
-          dedupeKey: excluded("dedupe_key"),
-          lastSeenAt: excluded("last_seen_at"),
-          closedAt: sql`null`,
-        },
-      });
-  }
+  await storeRows(rows);
   report.stored = rows.length;
 
   const listed = new Set(feed.postings.map((p) => p.externalId));
-  const close = async (ids: string[], more?: SQL) => {
-    if (!ids.length) return 0;
-    const closed = await db()
-      .update(postings)
-      .set({ closedAt: now })
-      .where(and(where, inArray(postings.externalId, ids), isNull(postings.closedAt), more))
-      .returning({ id: postings.id });
-    return closed.length;
-  };
   if (feed.covers !== null) {
-    report.closed = await close(
+    report.closed = await closeMissing(
+      board,
       [...stored.keys()].filter((id) => !listed.has(id)),
       feed.covers === "all" ? undefined : sql`${postings.postedOn} > ${feed.covers}`,
     );
   }
   // Still listed by the employer, but retitled or no longer what this app keeps. The row stays, because people may have
   // saved or dismissed it, and it opens again if it fits again.
-  report.closed += await close([...stored.keys()].filter((id) => listed.has(id) && !kept.has(id) && !unread.has(id)));
+  report.closed += await closeMissing(board, [...stored.keys()].filter((id) => listed.has(id) && !kept.has(id) && !unread.has(id)));
 
   if (misses >= 3) return fail("The list was read, but the source stopped answering for single vacancies.");
-  if (report.finished) {
-    const check = { company: board.company, ok: true, problem: null, openRoles: rows.length, checkedAt: now };
-    await db()
-      .insert(sourceChecks)
-      .values({ adapter: board.adapter, board: board.board, ...check })
-      .onConflictDoUpdate({ target: [sourceChecks.adapter, sourceChecks.board], set: check });
-  }
+  if (report.finished) await saveCheck(board, { ok: true, openRoles: rows.length });
   return report;
 }
 
-async function toRow(board: Board, posting: FeedPosting, { description, readOn }: { description: string; readOn: string }, countries: string[], before: Stored | undefined, getRegister: () => Promise<Register | null>, now: Date, today: string): Promise<Row | null> {
+/** "Visa requires three days in the office" is about the employer of that name. It is written differently while the rules read it, and put back. */
+const NAMED_VISA = /\bVisa\b(?! (sponsor|requirement|status|holder|applica|support|waiver|type|restrict|category|process))/g;
+function sponsorshipIn(company: string, description: string, source: Parameters<typeof readSponsorship>[1]): Sponsorship {
+  if (company !== "Visa") return readSponsorship(description, source);
+  const found = readSponsorship(description.replace(NAMED_VISA, "Vysa"), source);
+  return { ...found, evidence: found.evidence.map((e) => ({ ...e, excerpt: e.excerpt.replaceAll("Vysa", "Visa") })) };
+}
+
+/** A vacancy whose full text was read, as it is stored. Null when the text asks for more experience than this app is about. */
+export async function toRow(
+  source: VacancySource,
+  posting: FeedPosting & { deadline?: string | null },
+  { description, readOn }: { description: string; readOn: string },
+  before: { sponsorship: Sponsorship } | undefined,
+  getRegister: GetRegister,
+): Promise<PostingRow | null> {
+  const now = new Date();
+  const today = todayIn("UTC", now);
+  const countries = countriesOf(posting.places);
   const requirements = toStored(findRequirements(description));
   if (careerStage(posting.title, yearsAsked(requirements)) === "senior") return null;
-  const company = posting.company ?? board.company;
-  let sponsorship = readSponsorship(description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
-  if (board.ukRegisterName && countries.includes("GB") && sponsorship.status === "unknown") {
+  const company = posting.company ?? source.company;
+  let sponsorship = sponsorshipIn(company, description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
+  if (source.ukRegisterName && countries.includes("GB") && sponsorship.status === "unknown") {
     const register = await getRegister();
     // The register was out of reach today, so what it said last time stands, with its own dates.
     if (!register && before?.sponsorship.status === "possible") sponsorship = before.sponsorship;
-    const entry = register?.entries.find((e) => registerKey(e.name) === registerKey(board.ukRegisterName!)) ?? null;
+    const entry = register?.entries.find((e) => registerKey(e.name) === registerKey(source.ukRegisterName!)) ?? null;
     if (register) sponsorship = withRegister(sponsorship, entry, register, today, countries);
   }
   const kept: StoredRequirements = { ...withWrittenLanguage(requirements, description), readOn, writtenIn: textLanguage(description) };
   const location = [...new Set(posting.places.map((p) => p.text.trim()).filter(Boolean))].join("; ").slice(0, 300) || null;
   return {
-    adapter: board.adapter,
-    board: board.board,
+    adapter: source.adapter,
+    board: source.board,
     externalId: posting.externalId,
     title: posting.title,
     company,
@@ -212,27 +261,34 @@ async function toRow(board: Board, posting: FeedPosting, { description, readOn }
     employmentType: posting.employmentType,
     department: posting.department,
     url: posting.url,
-    platform: board.adapter === "arbeitnow" ? "company" : board.adapter,
+    platform: source.platform,
+    via: source.via,
     applyUrl: posting.url,
+    textKind: "full",
+    verification: "verified",
     verifiedAt: now,
     description: description.slice(0, MAX_DESCRIPTION),
     postedOn: posting.postedOn,
+    deadline: posting.deadline ?? null,
     sponsorship,
     requirements: kept,
-    dedupeKey: (roleKey({ company, title: posting.title, location }) ?? keyOf(board)).slice(0, 500),
+    dedupeKey: (roleKey({ company, title: posting.title, location }) ?? keyOf(source)).slice(0, 500),
     lastSeenAt: now,
   };
 }
 
 /** Never read first, then the longest ago. */
-async function stalestFirst(boards: Board[]): Promise<{ board: Board; checkedAt: Date | null }[]> {
+export async function stalestFirst<T extends { adapter: SourceAdapter; board: string }>(boards: T[]): Promise<{ board: T; checkedAt: Date | null }[]> {
   const checks = new Map((await db().select().from(sourceChecks)).map((c) => [keyOf(c), c.checkedAt]));
   return boards.map((board) => ({ board, checkedAt: checks.get(keyOf(board)) ?? null })).sort((a, b) => (a.checkedAt?.getTime() ?? 0) - (b.checkedAt?.getTime() ?? 0));
 }
 
 /** One line of boards per system, side by side, so that no host gets two requests at once. */
 async function readInLanes(boards: Board[], { until, reader: options = {} }: Omit<RefreshOptions, "boards">): Promise<RefreshReport> {
-  const register = registerLoader(boards, { ...options, until });
+  const register = registerLoader(
+    boards.flatMap((b) => b.ukRegisterName ?? []),
+    { ...options, until },
+  );
   const reports: BoardReport[] = [];
   let waiting = 0;
   await Promise.all(
@@ -243,13 +299,18 @@ async function readInLanes(boards: Board[], { until, reader: options = {} }: Omi
           waiting++;
           continue;
         }
+        const started = Date.now();
+        let report: BoardReport;
         try {
-          reports.push(await refreshBoard(board, reader, register.get));
+          report = await refreshBoard(board, reader, register.get);
         } catch (error) {
           // One board's trouble with the database must not stop the others.
           console.error(`discovery: storing ${keyOf(board)} failed`, error instanceof Error ? error.name : "unknown");
-          reports.push({ adapter, board: board.board, ok: false, problem: "Its vacancies could not be stored.", listed: 0, stored: 0, closed: 0, finished: false });
+          report = { adapter, board: board.board, ok: false, problem: "Its vacancies could not be stored.", listed: 0, stored: 0, closed: 0, finished: false };
         }
+        reports.push(report);
+        const { ok, problem, listed, stored, closed } = report;
+        await logQuietly({ adapter, board: board.board, ok, problem, listed, stored, closed, tookMs: Date.now() - started });
       }
     }),
   );

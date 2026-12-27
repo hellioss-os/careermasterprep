@@ -19,16 +19,16 @@ type Details = Omit<JobDraft, "description">;
 const NOTHING: Details = { title: null, company: null, location: null, employmentType: null, salary: null, postedOn: null, deadline: null };
 
 /** A stated value, or null for blanks and stand-ins such as "N/A". */
-function stated(value: unknown, max = 200): string | null {
+export function stated(value: unknown, max = 200): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const text = oneLine(htmlToText(String(value)));
   if (!text || text.length > max || /^(n\/?a|-+|none|null|undefined|tba|tbd|unknown|not (stated|specified|disclosed|available)|unspecified|tidak disebutkan)$/i.test(text)) return null;
   return text;
 }
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+export type Json = Record<string, unknown>;
+export const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const isPosting = (o: Json) => list(o["@type"]).some((t) => typeof t === "string" && /(^|[/:#])JobPosting$/i.test(t.trim()));
 
 function parseLoose(raw: string): unknown {
@@ -45,7 +45,7 @@ function parseLoose(raw: string): unknown {
 }
 
 /** All JobPosting objects in the page's JSON-LD, and every object that has an @id. */
-function findPostings(scripts: string[]) {
+export function findPostings(scripts: string[]) {
   const postings: Json[] = [];
   const byId = new Map<string, Json>();
   const queue: unknown[] = scripts.map(parseLoose);
@@ -71,6 +71,7 @@ const EMPLOYMENT: Record<string, string> = {
   INTERNSHIP: "Internship",
   VOLUNTEER: "Volunteer",
   PER_DIEM: "Per day",
+  OTHER: "",
 };
 
 function readLocation(posting: Json): string | null {
@@ -103,7 +104,7 @@ function readSalary(posting: Json): string | null {
   return [stated(base.currency ?? value.currency, 10), figure, unit && `per ${unit.toLowerCase()}`].filter(Boolean).join(" ");
 }
 
-function readPosting(posting: Json, byId: Map<string, Json>, timeZone: string): JobDraft {
+export function readPosting(posting: Json, byId: Map<string, Json>, timeZone: string): JobDraft {
   const org = list(posting.hiringOrganization)[0];
   const resolved = isObject(org) && !org.name && typeof org["@id"] === "string" ? (byId.get(org["@id"]) ?? org) : org;
   const types = list(posting.employmentType).flatMap((t) => (typeof t === "string" ? t.split(",") : []));
@@ -112,7 +113,7 @@ function readPosting(posting: Json, byId: Map<string, Json>, timeZone: string): 
     title: stated(posting.title ?? posting.name),
     company: stated(isObject(resolved) ? resolved.name : resolved),
     location: readLocation(posting),
-    employmentType: stated([...new Set(types.map((t) => EMPLOYMENT[t.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? t.trim()))].join(", ")),
+    employmentType: stated([...new Set(types.map((t) => EMPLOYMENT[t.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? t.trim()))].filter(Boolean).join(", ")),
     salary: readSalary(posting),
     postedOn: date(posting.datePosted),
     deadline: typeof posting.validThrough === "string" ? closingDay(posting.validThrough, timeZone) : null,
@@ -123,7 +124,7 @@ function readPosting(posting: Json, byId: Map<string, Json>, timeZone: string): 
 const LABELS: [keyof Details, string][] = [
   ["title", "job title|position title|position|role|title|posisi|jabatan|judul pekerjaan"],
   ["company", "company|company name|employer|organi[sz]ation|perusahaan|nama perusahaan"],
-  ["location", "location|job location|work location|office location|lokasi|lokasi kerja|penempatan|lokasi penempatan"],
+  ["location", "location|locations|location\\(s\\)|job location|job location\\(s\\)|work location|office location|lokasi|lokasi kerja|penempatan|lokasi penempatan"],
   ["employmentType", "employment type|job type|contract type|type of employment|jenis pekerjaan|tipe pekerjaan|status kerja"],
   ["salary", "salary|salary range|compensation|gaji|kisaran gaji"],
   ["postedOn", "posted|posted on|date posted|posting date|tanggal posting|diposting|tanggal tayang"],
@@ -166,7 +167,7 @@ export function parseJobText(text: string): JobDraft {
 
 const same = (a: string | null, b: string | null) => a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
 
-function choosePosting(postings: Json[], page: PageContent, url?: string): Json | null {
+export function choosePosting(postings: Json[], page: PageContent, url?: string): Json | null {
   if (postings.length <= 1) return postings[0] ?? null;
   // A list of jobs. Take one only when the page itself is clearly about it.
   const h1 = page.headings.find((h) => h.level === 1)?.text ?? null;
