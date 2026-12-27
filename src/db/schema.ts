@@ -309,6 +309,18 @@ export const syncLog = pgTable(
   (t) => [index().on(t.createdAt), index().on(t.adapter, t.board, t.createdAt)],
 );
 
+/** Pages of employers' sites that were read and did not fit, so that they are not read again. Some sites date every page today. */
+export const skippedPages = pgTable(
+  "skipped_pages",
+  {
+    adapter: text("adapter").$type<SourceAdapter>().notNull(),
+    board: text("board").notNull(),
+    externalId: text("external_id").notNull(),
+    readOn: date("read_on").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.adapter, t.board, t.externalId] })],
+);
+
 export const dismissedPostings = pgTable(
   "dismissed_postings",
   {
