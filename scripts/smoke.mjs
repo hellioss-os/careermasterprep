@@ -178,7 +178,7 @@ const assert = (ok, message) => {
     });
     await check("AI state is shown as it is", async () => {
       await open("/settings/integrations");
-      const text = await page.getByRole("listitem").filter({ hasText: "AI (Google Gemini)" }).innerText();
+      const text = await page.getByRole("listitem").filter({ hasText: "AI (Google Gemini)" }).first().innerText();
       return text.split("\n")[1];
     });
     await check("delete the throwaway account", async () => {

@@ -40,7 +40,7 @@ test("set preferences, add and edit a career fact, add and remove sample data", 
 test("no key: the app says AI is off and offers no way to pretend otherwise", async ({ page }) => {
   await signUp(page, newEmail("nokey"));
   await page.goto("/settings/integrations");
-  const ai = page.getByRole("listitem").filter({ hasText: "AI (Google Gemini)" });
+  const ai = page.getByRole("listitem").filter({ hasText: "AI (Google Gemini)" }).first();
   await expect(ai.getByText("Not configured")).toBeVisible();
   await expect(ai).toContainText("nothing in this app is written or scored by AI today");
   await expect(page.getByRole("listitem").filter({ hasText: "Gmail" }).getByText("Not connected")).toBeVisible();

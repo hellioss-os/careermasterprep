@@ -44,7 +44,7 @@ test("LinkedIn links are never opened, and internal addresses are refused", asyn
   await page.getByLabel("Web address").fill("https://www.linkedin.com/jobs/view/123456789/");
   await page.getByRole("button", { name: "Read the page" }).click();
   await expect(page.getByLabel("Job text")).toBeVisible();
-  await expect(page.locator("main")).toContainText(/LinkedIn/);
+  await expect(page.locator("main")).toContainText(/does not allow apps to read its pages, so the link was not opened/);
   await page.getByRole("button", { name: "From a link" }).click();
   await page.getByLabel("Web address").fill("http://169.254.169.254/latest/meta-data/");
   await page.getByRole("button", { name: "Read the page" }).click();
