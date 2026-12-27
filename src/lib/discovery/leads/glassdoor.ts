@@ -3,7 +3,9 @@ import type { BoardReader } from "./types";
 import { isCut, restore, slugWords, withoutSite } from "./written";
 
 /** Glassdoor's own numbers for places, each seen beside the name of the place in a real result. */
-const PLACES: Record<string, string> = { IC2671300: "London, United Kingdom", IC3235921: "Singapore" };
+const PLACES: Record<string, string> = { IC2671300: "London, United Kingdom", IC3235921: "Singapore", IC2709872: "Jakarta, Indonesia" };
+/** The numbers only go up. In December 2026 new vacancies had 10103…, and the index still held ones from years before with far lower numbers. */
+const OLDEST = 1_010_240_000_000;
 
 /** /job-listing/<title>-<employer>-JV_..KO0,19_KE20,23.htm?jl=<id>. The numbers say where the title and the employer stand. */
 export const readGlassdoor: BoardReader = (url, rawTitle) => {
@@ -31,5 +33,5 @@ export const readGlassdoor: BoardReader = (url, rawTitle) => {
   if (hiring?.[3]) draft.location = hiring[3];
   // The country of the site is where the reader is, not where the vacancy is.
   const countries = countriesFromText(draft.location ?? draft.title ?? "");
-  return { externalId: id, url: `https://${url.hostname}${url.pathname}?jl=${id}`, ...draft, countries, employmentType: null, level: null };
+  return { externalId: id, url: `https://${url.hostname}${url.pathname}?jl=${id}`, ...draft, countries, employmentType: null, level: null, old: Number(id) < OLDEST };
 };

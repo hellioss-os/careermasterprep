@@ -50,6 +50,12 @@ function problemWith(lead: Pick<Lead, "title" | "company" | "countries" | "level
   return senior || OTHER_WORK.test(lead.title) || !looksRelevant({ title: lead.title, department, countries: lead.countries }) ? "not_relevant" : null;
 }
 
+/** "2019 Market Data Analyst - Summer Internship" is still in the index. */
+function fromThePast(title: string, now = new Date()): boolean {
+  const years = [...title.matchAll(/\b20[12]\d\b/g)].map((m) => Number(m[0]));
+  return years.length > 0 && Math.max(...years) < now.getUTCFullYear();
+}
+
 /** What one result of a search index is, using nothing but its address, title and excerpt. */
 export function readResult(result: Found): Reading {
   const platform = searchOnlyPlatform(result.url);
@@ -61,9 +67,10 @@ export function readResult(result: Found): Reading {
   const draft = BOARDS[platform].read(url, oneLine(result.title), excerpt);
   if (!draft) return drop("not_a_vacancy");
   if (draft.closed) return { kind: "closed", platform, externalId: draft.externalId };
-  const { title, company, closed: _, ...rest } = draft;
+  const { title, company, closed: _closed, old, ...rest } = draft;
   if (!title || title.length < 3) return drop("no_title");
   if (!company || company.length < 2 || HIDDEN.test(company)) return drop("no_employer");
+  if (old || fromThePast(title)) return drop("old");
   const lead: Lead = { platform, ...rest, title: title.slice(0, 300), company: company.slice(0, 200), location: rest.location?.slice(0, 300) ?? null, excerpt };
   const problem = problemWith(lead);
   return problem ? drop(problem) : { kind: "lead", lead };

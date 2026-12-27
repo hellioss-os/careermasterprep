@@ -10,6 +10,8 @@ import { countryLabel } from "./countries";
 export const KINDS = ["management consulting", "strategy consulting", "corporate strategy", "business analyst", "commercial strategy", "graduate programmes"] as const;
 export type Kind = (typeof KINDS)[number];
 
+export type Within = "month" | "quarter";
+
 /** "company" stands for employers' own sites, wherever they are. */
 export type SearchTarget = SearchOnlyPlatform | "company";
 export type PlannedQuery = {
@@ -17,8 +19,8 @@ export type PlannedQuery = {
   target: SearchTarget;
   kind: Kind;
   country: string;
-  /** Only pages the index found or saw changed in the last month. */
-  recent: boolean;
+  /** Boards take vacancies down after weeks, and an index keeps them for years. */
+  within: Within;
 };
 
 /** Few words, because an index finds little for long ones on a single site. They take turns by the week. */
@@ -60,13 +62,13 @@ function planned(target: SearchTarget, kind: Kind, country: string, year: number
   const variants = country === "ID" && target !== "company" ? INDONESIAN[kind] : ENGLISH[kind];
   const words = `${variants[turn % variants.length]}${kind === "graduate programmes" && (country !== "ID" || target === "company") ? ` ${year}` : ""}`;
   // Workday serves the sites of thousands of employers, and its pages may be read.
-  if (target === "company") return { target, kind, country, recent: true, query: `site:${WORKDAY} ${words} ${countryLabel(country)}` };
+  if (target === "company") return { target, kind, country, within: "month", query: `site:${WORKDAY} ${words} ${countryLabel(country)}` };
   const site = SITES[target](country);
   if (!site) return null;
   const city = CITY[country] ?? countryLabel(country);
   // Only with these words does the title of a Glassdoor page name the employer and the place.
-  if (target === "glassdoor") return { target, kind, country, recent: false, query: `site:${site} "hiring" ${words} "Job in ${city}"` };
-  return { target, kind, country, recent: target === "linkedin", query: `site:${site} ${words}${target === "glints" || target === "jobstreet" ? "" : ` ${city}`}` };
+  if (target === "glassdoor") return { target, kind, country, within: "quarter", query: `site:${site} "hiring" ${words} "Job in ${city}"` };
+  return { target, kind, country, within: target === "glints" || target === "indeed" ? "quarter" : "month", query: `site:${site} ${words}${target === "glints" || target === "jobstreet" ? "" : ` ${city}`}` };
 }
 
 const EUROPE = ["DE", "NL", "IE", "FR", "ES", "BE", "SE"];

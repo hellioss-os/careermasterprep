@@ -19,11 +19,11 @@ const FINAL = ["not_set_up", "bad_key", "no_credits", "slow_down"];
 export type SearchRun = { searched: number; failed: number; found: number; kept: number; added: number; verified: number; closed: number; /** Why it stopped before the end. */ stopped: string | null };
 
 /** Makes the searches one after another within the day's limit. A failure costs only its own search. */
-export async function runSearches(queries: Pick<PlannedQuery, "query" | "recent">[], { until, reader = createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }) }: { until: number; reader?: Reader }): Promise<SearchRun> {
+export async function runSearches(queries: Pick<PlannedQuery, "query" | "within">[], { until, reader = createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }) }: { until: number; reader?: Reader }): Promise<SearchRun> {
   const run: SearchRun = { searched: 0, failed: 0, found: 0, kept: 0, added: 0, verified: 0, closed: 0, stopped: null };
   const ids: string[] = [];
   let inARow = 0;
-  for (const { query, recent } of queries) {
+  for (const { query, within } of queries) {
     if (until - Date.now() < LEAST_MS) {
       run.stopped = "There was no time left.";
       break;
@@ -41,7 +41,7 @@ export async function runSearches(queries: Pick<PlannedQuery, "query" | "recent"
     const result = { ok: false, problem: null as string | null, listed: 0, stored: 0, closed: 0 };
     let final = false;
     try {
-      const answer = await searchWeb(query, { recent });
+      const answer = await searchWeb(query, { within });
       run.searched++;
       if (answer.ok) {
         const kept = await ingest([{ query, results: answer.results }], { reader });

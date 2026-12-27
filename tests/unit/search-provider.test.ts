@@ -39,10 +39,10 @@ describe("the search index", () => {
     expect(await searchWeb("graduate analyst", { limit: 5 })).toEqual({ ok: true, creditsUsed: 2, results: [{ url: "https://example.com/a", title: "Analyst", excerpt: "Text" }] });
     expect(seen).toEqual([{ path: "/v2/search", auth: "Bearer not-a-real-key", body: { query: "graduate analyst", limit: 5, sources: ["web"], lane: "instant" } }]);
   });
-  it("can ask for the last month only", async () => {
+  it.each([["month", "qdr:m"], ["quarter", "qdr:m3"]] as const)("can ask for the last %s only", async (within, tbs) => {
     reply = { status: 200, body: JSON.stringify({ success: true, data: {} }) };
-    expect(await searchWeb("x", { recent: true })).toMatchObject({ ok: true, results: [] });
-    expect(seen[0]!.body).toMatchObject({ query: "x", tbs: "qdr:m" });
+    expect(await searchWeb("x", { within })).toMatchObject({ ok: true, results: [] });
+    expect(seen[0]!.body).toMatchObject({ query: "x", tbs });
   });
   it.each([
     [401, "{}", "bad_key"],

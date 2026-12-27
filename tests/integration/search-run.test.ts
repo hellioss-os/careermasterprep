@@ -61,7 +61,7 @@ const reader = () =>
 const jobPage = (more: object = {}) =>
   `<html><head><title>Job</title><script type="application/ld+json">${JSON.stringify({ "@type": "JobPosting", title: `Graduate Consultant ${run}`, hiringOrganization: { name: company }, jobLocation: { "@type": "Place", address: { addressLocality: "Singapore", addressCountry: "SG" } }, datePosted: "2026-12-20", employmentType: "FULL_TIME", description: `<p>${"Work with clients on strategy. ".repeat(10)} We cannot sponsor visas.</p>`, ...more })}</script></head><body></body></html>`;
 
-const queries = (...names: string[]) => names.map((n) => ({ query: `site:sg.linkedin.com/jobs/view test-${run} ${n}`, recent: true }));
+const queries = (...names: string[]) => names.map((n) => ({ query: `site:sg.linkedin.com/jobs/view test-${run} ${n}`, within: "month" as const }));
 const logOf = (name: string) => db().select().from(syncLog).where(and(eq(syncLog.adapter, "search"), like(syncLog.board, `%test-${run} ${name}%`)));
 const mine = () => db().select().from(postings).where(like(postings.company, `test-${run}%`));
 const usedToday = () => db().$count(syncLog, and(eq(syncLog.adapter, "search"), notLike(syncLog.board, "person:%"), gte(syncLog.createdAt, new Date(Date.now() - 86_400_000))));

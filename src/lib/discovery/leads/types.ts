@@ -27,6 +27,8 @@ export type Drop =
   | "no_title"
   | "no_employer"
   | "no_place"
+  /** By its number or the year in its title it is from long ago. */
+  | "old"
   /** Other work, too senior, or a country the app does not cover. */
   | "not_relevant";
 export type Reading =
@@ -38,5 +40,5 @@ export type Reading =
   | { kind: "elsewhere"; url: string };
 
 /** What the reader of one board returns. Null stands for "the index does not say". */
-export type Draft = Omit<Lead, "platform" | "excerpt" | "title" | "company"> & { title: string | null; company: string | null; closed?: boolean };
+export type Draft = Omit<Lead, "platform" | "excerpt" | "title" | "company"> & { title: string | null; company: string | null; closed?: boolean; old?: boolean };
 export type BoardReader = (url: URL, title: string, excerpt: string) => Draft | null;

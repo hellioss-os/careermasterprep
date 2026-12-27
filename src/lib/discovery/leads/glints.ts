@@ -13,7 +13,7 @@ const TYPES: [RegExp, string][] = [
 const TERMS = String.raw`(?:Pengalaman|Full[- ]time|Internship|Kontrak|Contract|Part[- ]time|Paruh|Penuh|Magang|Freelance|Harian|Project|Penempatan|Minimal)`;
 
 /** "Pt Contoh" and "pt contoh" are the same prefix, written "PT" everywhere else. */
-const tidyName = (name: string) => oneLine(name).replace(/^pt\.? /i, "PT ").replace(/[\s,;.-]+$/, "") || null;
+const tidyName = (name: string) => oneLine(name).replace(/^pt\.? /i, "PT ").replace(/[\s,;-]+$/, "").replace(/(?<!\b(?:ltd|inc|co|corp|tbk))\.$/i, "") || null;
 
 /** /opportunities/jobs/<title>/<id>, with the country of the site in front. */
 export const readGlints: BoardReader = (url, rawTitle, excerpt) => {
@@ -36,7 +36,7 @@ export const readGlints: BoardReader = (url, rawTitle, excerpt) => {
   const inTitle = writtenAs(words, title);
   const rest = inTitle ? title.slice(inTitle.end) : "";
   // The title goes on with the employer, and with the city after a comma.
-  const after = /^\)?\s*(?:di|at|[-–])\s+(.+)$/i.exec(rest)?.[1];
+  const after = /^\)?\s*(?:(?:jobs )?(?:di|at)|[-–])\s+(.+)$/i.exec(rest)?.[1];
   if (!company && after) {
     const cut = isCut(after);
     const [name = "", ...place] = after.replace(/\s*(\.\.\.|…)\s*$/, "").split(/,\s*/).filter((part, i) => i === 0 || part);

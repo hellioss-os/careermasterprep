@@ -10,6 +10,9 @@ const COUNTRY: [RegExp, string][] = [
   [/^(www\.)?seek\.co\.nz$/, "NZ"],
 ];
 
+/** The numbers only go up and a vacancy stays up for a month. In December 2026 the ones the index dated to the last month began at 96,1…. */
+const OLDEST = 96_000_000;
+
 /** /job/<number>. The title of the page is "Title | Place | Employer", and only that form tells them apart for certain. */
 export const readJobStreet: BoardReader = (url, rawTitle) => {
   const id = /^\/(?:[a-z]{2}\/)?job\/(?:[^/]*-)?(\d{6,})\/?$/.exec(url.pathname)?.[1];
@@ -31,5 +34,6 @@ export const readJobStreet: BoardReader = (url, rawTitle) => {
     countries: named.length ? named : country ? [country] : [],
     employmentType: null,
     level: null,
+    old: Number(id) < OLDEST,
   };
 };

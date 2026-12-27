@@ -11,9 +11,9 @@ const countryOfHost = (host: string) => {
 /** After the employer: " in London, England.", ", Jakarta." or " — Jakarta". "in Singapore where you will …" is a sentence and not a place. */
 const PLACE = /^(?:\s+in\s+|,\s+|\s+—\s+)(\p{Lu}[\p{L}'’-]*(?:,?\s(?:\p{Lu}[\p{L}'’-]*|of|and|upon|de|den|la|am))*)(?:\.(?:\s|$)|\s*\||$)/u;
 /** The board's own line below a vacancy, in the languages of the countries the app covers most. */
-const LINE = /\b(Full-time|Part-time|Contract|Temporary|Internship|Other|Penuh waktu|Paruh waktu|Kontrak|Sementara|Magang|Lainnya) (Entry level|Associate|Mid-Senior level|Director|Executive|Internship|Not Applicable|Tingkat pemula|Asosiasi|Senior tingkat menengah|Direktur|Eksekutif|Magang)\b/;
-const TYPES: Record<string, string> = { "Penuh waktu": "Full-time", "Paruh waktu": "Part-time", Kontrak: "Contract", Sementara: "Temporary", Magang: "Internship" };
-const LEVELS: Record<string, string> = { "Tingkat pemula": "Entry level", Asosiasi: "Associate", "Senior tingkat menengah": "Mid-Senior level", Direktur: "Director", Eksekutif: "Executive", Magang: "Internship" };
+const LINE = /\b(Full-time|Part-time|Contract|Temporary|Internship|Other|Penuh waktu|Paruh waktu|Kontrak|Sementara|Magang|Lainnya|Fulltime|Parttime) (Entry level|Associate|Mid-Senior level|Director|Executive|Internship|Not Applicable|Tingkat pemula|Asosiasi|Senior tingkat menengah|Direktur|Eksekutif|Magang|Instapniveau|Medewerker|Senior medewerker|Stagiair)\b/;
+const TYPES: Record<string, string> = { "Penuh waktu": "Full-time", "Paruh waktu": "Part-time", Kontrak: "Contract", Sementara: "Temporary", Magang: "Internship", Fulltime: "Full-time", Parttime: "Part-time" };
+const LEVELS: Record<string, string> = { "Tingkat pemula": "Entry level", Asosiasi: "Associate", "Senior tingkat menengah": "Mid-Senior level", Direktur: "Director", Eksekutif: "Executive", Magang: "Internship", Instapniveau: "Entry level", Medewerker: "Associate", "Senior medewerker": "Mid-Senior level", Stagiair: "Internship" };
 
 /** /jobs/view/<title>-at-<employer>-<number>, and /jobs/view/<number> */
 export const readLinkedIn: BoardReader = (url, rawTitle, excerpt) => {

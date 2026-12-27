@@ -77,9 +77,18 @@ describe("Glassdoor", () => {
     expect(lead("https://www.glassdoor.co.uk/job-listing/graduate-consultant-fabrikam-JV_IC1111_KO0,19_KE20,28.htm?jl=1010323943235", "Graduate Consultant - Fabrikam")).toBe("no_place");
   });
   it("reads the title of the page when the address has nothing", () => {
-    expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1009597154507", "Fabrikam hiring Data Analyst Job in Singapore")).toMatchObject({ title: "Data Analyst", company: "Fabrikam", countries: ["SG"] });
-    expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1009597154507", "Confidential hiring Data Analyst Job in Singapore")).toBe("no_employer");
+    expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1010359715450", "Fabrikam hiring Data Analyst Job in Singapore")).toMatchObject({ title: "Data Analyst", company: "Fabrikam", countries: ["SG"] });
+    expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1010359715450", "Confidential hiring Data Analyst Job in Singapore")).toBe("no_employer");
     expect(lead("https://www.glassdoor.com/Overview/Working-at-Fabrikam.htm", "Working at Fabrikam")).toBe("not_a_vacancy");
+  });
+});
+
+describe("what is long gone", () => {
+  it("is told by its number or by the year in its title", () => {
+    expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1005970075085", "Fabrikam hiring Business Analyst Job in Jakarta")).toBe("old");
+    expect(lead("https://sg.jobstreet.com/job/89723322", "Business Analyst | Singapore | Contoso - Jobstreet")).toBe("old");
+    expect(lead(`https://glints.com/sg/opportunities/jobs/2019-market-data-analyst-summer-internship/${GLINT}`, "2019 Market Data Analyst - Summer Internship")).toBe("old");
+    expect(lead(`https://glints.com/sg/opportunities/jobs/valuations-analyst/${GLINT}`, "Valuations Analyst Jobs at Contoso Pte. Ltd., Singapore ...")).toMatchObject({ title: "Valuations Analyst", company: "Contoso Pte. Ltd.", countries: ["SG"] });
   });
 });
 
