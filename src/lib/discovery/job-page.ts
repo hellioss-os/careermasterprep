@@ -42,7 +42,7 @@ export function readJobPage(html: string, url: string): JobPage | null {
   return {
     title: draft.title.slice(0, 300),
     company: draft.company,
-    places: placesOf(posting) ?? labelledPlace(page.text),
+    places: placesOf(posting) ?? labelledPlace(before(page.text, draft.description)),
     employmentType: draft.employmentType,
     department: stated(list(posting.occupationalCategory).filter((v) => typeof v === "string").join(", ")),
     postedOn: draft.postedOn,
@@ -92,9 +92,14 @@ function placesOf(posting: Json): FeedPlace[] | null {
   return unique.length ? unique : null;
 }
 
+/** The page up to the end of the vacancy. What follows is often a list of similar ones, with places of their own. */
+const before = (text: string, description: string) => {
+  const end = text.indexOf(description.slice(-60));
+  return end === -1 ? text : text.slice(0, end + 60);
+};
 /** The data leaves the place out, and the page names it behind a clear label. */
 function labelledPlace(text: string): FeedPlace[] {
-  const place = parseJobText(text).location;
+  const place = parseJobText(text.replace(/\n+/g, "\n")).location;
   return place ? [{ text: place, country: lastCountry(place) }] : [];
 }
 
