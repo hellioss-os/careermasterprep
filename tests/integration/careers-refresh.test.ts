@@ -159,6 +159,21 @@ describeDb("employers' own sites", () => {
     expect((await rows(s)).filter((r) => r.closedAt).map((r) => r.externalId)).toEqual(["5003"]);
   });
 
+  it("waits when a system asks for it, and then leaves the other employers on it for the next run", async () => {
+    const wd = (name: string) => site(name, { platform: "workday", sitemaps: [`https://${name}-${run}.wd3.myworkdayjobs.com/x/siteMap.xml`] });
+    const sites = [wd("busy-a"), wd("busy-b"), site("quiet")];
+    for (const s of sites.slice(0, 2)) web.set(`${new URL(s.sitemaps[0]!).origin}/robots.txt`, 429);
+    web.set(sites[2]!.sitemaps[0]!, map([address(8001)]));
+    web.set(address(8001), vacancy("Graduate Consultant"));
+    const waited: number[] = [];
+    asked = [];
+    const report = await refreshCareers({ sites, until: Date.now() + 60_000, reader: { fetch: fakeFetch, sleep: async (ms) => void waited.push(ms), pauseMs: 0 } });
+    expect(report.waiting).toBe(1);
+    expect(report.sites.map((s) => [s.ok, s.problem, s.stored]).sort()).toEqual([[false, "The source asked us to slow down.", 0], [true, null, 1]]);
+    expect(asked.filter((u) => u.includes("myworkdayjobs"))).toHaveLength(4);
+    expect(waited.filter((ms) => ms >= 5000)).toEqual([5000, 12_000, 25_000]);
+  });
+
   it("never leaves the site of the list, whatever the list or its rules say", async () => {
     const s = site("foreign");
     web.set(s.sitemaps[0]!, map([address(6001), "https://elsewhere.example.org/job/x/6002/"]));

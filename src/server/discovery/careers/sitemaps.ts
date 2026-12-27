@@ -47,7 +47,8 @@ export async function readListing(site: Pick<CareerSite, "sitemaps" | "lists" | 
       if (site.platform === "workday" && map.entries.length >= WORKDAY_CUT.from && map.entries.length <= WORKDAY_CUT.to) listing.complete = false;
       for (const entry of map.entries) if (isOwn(entry.url)) listing.entries.push(entry);
     } catch (error) {
-      if (!(error instanceof SourceProblem)) throw error;
+      // Asked to slow down before anything was read: asking for its other files would only ask for more.
+      if (!(error instanceof SourceProblem) || (error.status === 429 && !read)) throw error;
       listing.complete = false;
       listing.problem ??= error.message;
     }

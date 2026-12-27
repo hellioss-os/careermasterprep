@@ -27,8 +27,10 @@ async function readRobots(origin: string, reader: Reader): Promise<Robots | null
     return { rules: [], delay: null };
   } catch (error) {
     if (!(error instanceof SourceProblem)) throw error;
-    // "Not found" and "forbidden" mean that there are no rules. "Slow down", an error or silence mean not now.
-    return error.status !== null && error.status < 500 && error.status !== 429 ? { rules: [], delay: null } : null;
+    // The source is busy with us or with others. That is no answer about its rules, and it is said as it is.
+    if (error.status === 429) throw error;
+    // "Not found" and "forbidden" mean that there are no rules. An error or silence mean not now.
+    return error.status !== null && error.status < 500 ? { rules: [], delay: null } : null;
   }
 }
 

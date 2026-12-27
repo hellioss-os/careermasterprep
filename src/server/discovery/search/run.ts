@@ -16,10 +16,13 @@ const FAILURES = 2;
 /** After these another search would only fail in the same way. */
 const FINAL = ["not_set_up", "bad_key", "no_credits", "slow_down"];
 
+/** For employers' pages that searches lead to. A busy one is not waited for, because the time belongs to the searches. */
+const pageReader = (until: number) => createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000, patienceMs: [] });
+
 export type SearchRun = { searched: number; failed: number; found: number; kept: number; added: number; verified: number; closed: number; /** Why it stopped before the end. */ stopped: string | null };
 
 /** Makes the searches one after another within the day's limit. A failure costs only its own search. */
-export async function runSearches(queries: Pick<PlannedQuery, "query" | "within">[], { until, reader = createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }) }: { until: number; reader?: Reader }): Promise<SearchRun> {
+export async function runSearches(queries: Pick<PlannedQuery, "query" | "within">[], { until, reader = pageReader(until) }: { until: number; reader?: Reader }): Promise<SearchRun> {
   const run: SearchRun = { searched: 0, failed: 0, found: 0, kept: 0, added: 0, verified: 0, closed: 0, stopped: null };
   const ids: string[] = [];
   const closed: string[] = [];
@@ -82,7 +85,7 @@ export async function searchToday({ until, reader, now = new Date() }: { until: 
   const limit = env().SEARCH_DAILY_LIMIT;
   const plan = searchReady() ? planDay(now, Math.min(left, shareOfPlan(limit)), interestsOf(people)) : [];
   const run = await runSearches(plan, { until, reader });
-  const pages = await recheckPages(reader ?? createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }), now);
+  const pages = await recheckPages(reader ?? pageReader(until), now);
   const aged = await closeOldLeads(now);
   await consolidate([...aged, ...pages.closed]);
   return { ...run, planned: plan.length, aged: aged.length, rechecked: pages.open + pages.closed.length, ...(!searchReady() && { stopped: "The search index has no key yet." }) };

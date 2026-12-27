@@ -57,11 +57,17 @@ describe("asking before reading", () => {
   it.each([
     [404, true],
     [403, true],
-    [429, false],
     [500, false],
   ])("a rules file that answers %i", async (status, expected) => {
     const { reader } = answering({ [robots]: () => new Response("", { status }) });
     expect(await isAllowed(page, reader)).toBe(expected);
+  });
+
+  it("says that it was asked to slow down, and does not ask for the page", async () => {
+    const { fetch, reader } = answering({ [robots]: () => new Response("", { status: 429 }) });
+    await expect(openAllowed(page, reader)).rejects.toMatchObject({ message: "The source asked us to slow down.", status: 429 });
+    await expect(openAllowed(page, reader)).rejects.toMatchObject({ status: 429 });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([robots, robots]);
   });
 
   it("does not read when the site is silent", async () => {

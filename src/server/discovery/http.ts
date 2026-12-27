@@ -31,6 +31,8 @@ export type ReaderOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   sleep?: (ms: number) => Promise<void>;
+  /** How long to wait each time a source asks to slow down and does not say for how long. After the last it is left alone. */
+  patienceMs?: number[];
 };
 export type Opened = { bytes: Uint8Array } | { redirect: string };
 export type Reader = {
@@ -66,7 +68,7 @@ async function body(response: Response, maxBytes: number): Promise<Uint8Array> {
 
 /** Reads one host politely: one request at a time, a pause between them, one retry, and it waits when asked to. */
 export function createReader(options: ReaderOptions = {}): Reader {
-  const { until = Infinity, timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES } = options;
+  const { until = Infinity, timeoutMs = TIMEOUT_MS, maxBytes = MAX_BYTES, patienceMs = [5000] } = options;
   const sleep = options.sleep ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
   const timeLeft = () => until - Date.now();
   let pauseMs = options.pauseMs ?? PAUSE_MS;
@@ -88,7 +90,7 @@ export function createReader(options: ReaderOptions = {}): Reader {
       if (status === 404 || status === 410) throw new SourceProblem("There is nothing at this address any more.", true, status);
       if (status === 429) {
         const asked = Number(response.headers.get("retry-after"));
-        return { problem: "The source asked us to slow down.", waitMs: asked > 0 ? asked * 1000 : 5000, status };
+        return { problem: "The source asked us to slow down.", waitMs: asked > 0 ? asked * 1000 : null, status };
       }
       if (status >= 500) return { problem: `The source had a problem of its own (code ${status}).`, waitMs: 2000, status };
       throw new SourceProblem(`The source refused the request (code ${status}).`, false, status);
@@ -102,14 +104,14 @@ export function createReader(options: ReaderOptions = {}): Reader {
   }
 
   async function read(url: string, accept: string, redirect: "error" | "manual"): Promise<Opened> {
-    const first = await once(url, accept, redirect);
-    if (!("problem" in first)) return first;
-    // Waiting longer than this would hold up every other board, so it stays failed until the next refresh.
-    if (first.waitMs === null || first.waitMs > LONGEST_WAIT_MS || first.waitMs > timeLeft()) throw new SourceProblem(first.problem, false, first.status);
-    await sleep(first.waitMs);
-    const second = await once(url, accept, redirect);
-    if (!("problem" in second)) return second;
-    throw new SourceProblem(second.problem, false, second.status);
+    for (let tries = 0; ; tries++) {
+      const answer = await once(url, accept, redirect);
+      if (!("problem" in answer)) return answer;
+      const waitMs = answer.status === 429 ? (tries < patienceMs.length ? Math.max(answer.waitMs ?? 0, patienceMs[tries]!) : null) : tries === 0 ? answer.waitMs : null;
+      // Waiting longer than this would hold up every other board, so it stays failed until the next refresh.
+      if (waitMs === null || waitMs > LONGEST_WAIT_MS || waitMs > timeLeft()) throw new SourceProblem(answer.problem, false, answer.status);
+      await sleep(waitMs);
+    }
   }
 
   const request = async (url: string, accept: string, redirect: "error" | "manual") => {

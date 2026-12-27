@@ -9,10 +9,12 @@
 | 5 | **Email verification is off,** and password reset codes come from a shared, rate-limited sender. | An SMTP account and a domain | Anyone can sign up with an address they do not own. It gives no access to other data. |
 | 6 | **Gemini key** | Steps are in Settings, Connections | AI buttons are off (`docs/NO_KEY_AND_POST_KEY.md`) |
 | 7 | **Arbeitnow is off.** Its site terms forbid storing its postings. | The owner asking Arbeitnow for permission | Fewer vacancies in the EU |
+| 8 | **Search index allowance.** The daily plan needs about 900 Firecrawl credits a month, and "Search wider" comes on top. | A plan that covers it, or a lower `SEARCH_DAILY_LIMIT` in Vercel | When it is used up, LinkedIn, JobStreet, Glints and Glassdoor bring nothing new. Everything else goes on. |
+| 9 | **A safety copy before each migration.** The free Neon plan keeps one snapshot. | Nothing until the next migration | `before-v5` stays until 10 January 2027 |
 
 ## Not verified
 - A real Gemini answer, including AI cover letters. Only a stand-in was used.
-- The first automatic daily refresh (03:17 in Jakarta).
+- The first automatic runs of the new layers (from 02:17 in Jakarta).
 - Safari and a real iPhone. The phone size was tested in Chromium.
 - Receiving a password reset email and using its code. The request itself was tested.
 - Dictation with a real microphone.

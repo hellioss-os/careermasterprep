@@ -16,6 +16,9 @@ import { readListing } from "./sitemaps";
 
 const PAUSE_MS = 700;
 const PAGE_TIMEOUT_MS = 20_000;
+/** Workday serves many employers from one system and counts what comes from one address, so these take turns and go slower. */
+const WORKDAY_PAUSE_MS = 1200;
+const PATIENCE_MS = [5000, 12_000, 25_000];
 /** Many sites side by side, but not so many that they slow each other down. */
 const LANES = 24;
 /** The most time one site gets while others wait. */
@@ -46,6 +49,8 @@ export type SiteReport = {
   complete: boolean;
   /** Promising pages that wait for the next run. */
   left: number;
+  /** It asked us to slow down, also after waiting. */
+  busy: boolean;
 };
 export type CareersReport = { sites: SiteReport[]; waiting: number };
 export type CareersOptions = { sites?: CareerSite[]; until: number; siteMs?: number; reader?: ReaderOptions };
@@ -132,7 +137,7 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
   const blanks: string[] = [];
   let vacancies = 0;
   let misses = 0;
-  let trouble: string | null = null;
+  let trouble: SourceProblem | null = null;
   let done = 0;
   for (const { id, url } of queue) {
     if (reader.timeLeft() < LEAST_MS) break;
@@ -155,7 +160,7 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
         }
         blanks.push(id);
         if (!vacancies && blanks.length >= BLANKS) {
-          trouble = "The site's pages do not give their vacancies in a form for programs.";
+          trouble = new SourceProblem("The site's pages do not give their vacancies in a form for programs.");
           break;
         }
         continue;
@@ -176,8 +181,8 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
     } catch (error) {
       if (!(error instanceof SourceProblem)) throw error;
       if (error.gone) drop();
-      else if (reader.timeLeft() >= LEAST_MS && ++misses >= 3) {
-        trouble = error.message;
+      else if (error.status === 429 || (reader.timeLeft() >= LEAST_MS && ++misses >= 3)) {
+        trouble = error;
         break;
       }
     }
@@ -196,19 +201,22 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
     for (let i = 0; i < left.length; i += 500) await db().delete(skippedPages).where(and(ofSite, inArray(skippedPages.externalId, left.slice(i, i + 500))));
   }
 
-  if (trouble) throw new SourceProblem(trouble);
+  if (trouble) throw trouble;
 }
 
 async function readSite(site: CareerSite, options: ReaderOptions, reader: Reader, getRegister: GetRegister): Promise<SiteReport> {
   const started = Date.now();
-  const report: SiteReport = { board: site.board, ok: true, problem: null, listed: 0, promising: 0, read: 0, stored: 0, closed: 0, complete: false, left: 0 };
+  const report: SiteReport = { board: site.board, ok: true, problem: null, listed: 0, promising: 0, read: 0, stored: 0, closed: 0, complete: false, left: 0, busy: false };
   try {
     await refreshSite(site, reader, getRegister, report);
     const open = await db().$count(postings, and(eq(postings.adapter, "careers"), eq(postings.board, site.board), isNull(postings.closedAt)));
     await saveCheck(site, { ok: true, openRoles: open });
   } catch (error) {
     report.ok = false;
-    if (error instanceof SourceProblem) report.problem = error.message;
+    if (error instanceof SourceProblem) {
+      report.problem = error.message;
+      report.busy = error.status === 429;
+    }
     else {
       console.error(`discovery: careers/${site.board} failed`, error instanceof Error ? error.name : "unknown");
       report.problem = "Something went wrong while reading this source.";
@@ -223,15 +231,18 @@ async function readSite(site: CareerSite, options: ReaderOptions, reader: Reader
   return report;
 }
 
+/** The system behind a site: Workday's are named in the address, as in "contoso.wd3.myworkdayjobs.com". */
+const systemOf = (site: CareerSite) => new URL(site.sitemaps[0]!).hostname.replace(/^[^.]+\.(?=wd\d+\.)/, "");
+
 /** Reads employers' own sites, those read longest ago first. What does not fit into the time is read in the next run. */
 export async function refreshCareers({ sites = CAREER_SITES, until, siteMs = SITE_MS, reader: options = {} }: CareersOptions): Promise<CareersReport> {
   await db().update(postings).set({ closedAt: new Date() }).where(and(eq(postings.adapter, "careers"), isNull(postings.closedAt), lt(postings.deadline, todayIn("UTC", new Date()))));
   const order = (await stalestFirst(sites)).map((s) => s.board);
   const register = registerLoader(sites.flatMap((s) => s.ukRegisterName ?? []), { ...options, until });
-  // Two entries on one host take turns, so that it never gets two requests at once.
+  // Sites on one system take turns, so that it never gets two requests at once.
   const hosts = new Map<string, CareerSite[]>();
   for (const site of order) {
-    const host = new URL(site.sitemaps[0]!).hostname;
+    const host = systemOf(site);
     hosts.set(host, [...(hosts.get(host) ?? []), site]);
   }
   const lanes = [...hosts.values()];
@@ -239,14 +250,18 @@ export async function refreshCareers({ sites = CAREER_SITES, until, siteMs = SIT
   await Promise.all(
     Array.from({ length: LANES }, async () => {
       for (let lane = lanes.shift(); lane; lane = lanes.shift()) {
+        let busy = false;
         for (const site of lane) {
           const limit = Math.min(until, Date.now() + siteMs);
-          if (until - Date.now() < 2 * LEAST_MS) {
+          // What one system refuses to one employer's list, it refuses to the next. They stay first in line.
+          if (busy || until - Date.now() < 2 * LEAST_MS) {
             report.waiting++;
             continue;
           }
-          const own = { pauseMs: PAUSE_MS, timeoutMs: PAGE_TIMEOUT_MS, ...options, until: limit };
-          report.sites.push(await readSite(site, own, createReader(own), register.get));
+          const own = { pauseMs: site.platform === "workday" ? WORKDAY_PAUSE_MS : PAUSE_MS, patienceMs: PATIENCE_MS, timeoutMs: PAGE_TIMEOUT_MS, ...options, until: limit };
+          const read = await readSite(site, own, createReader(own), register.get);
+          report.sites.push(read);
+          busy = read.busy;
         }
       }
     }),
