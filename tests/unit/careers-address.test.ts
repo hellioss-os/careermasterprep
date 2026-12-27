@@ -44,6 +44,9 @@ describe("the address of a vacancy", () => {
     [`${SF}/Chennai-Analyst-TN-600113/1/`, null],
     [`${SF}/Bogot%C3%A1-Analista-Comercial/1/`, null],
     [`${SF}/Bridgewater-Marketing-Analyst-NJ-08807/1/`, null],
+    [`${SF}/Singapore-SR&T-AnalystConsultant%2C-MA-Transaction-Diligence-SG/1/`, 3],
+    [`${SF}/Singapore-Tax-&-Legal-Intern-Business-Tax-%28Summer-2027%29/1/`, 3],
+    ["https://careers.example.com/careers/job/563774612942071-officer-global-markets-operations-jakarta-west-java-indonesia", 1],
     [`${SF}/Milano-Consultant-Junior-MI-20123/1/`, 3],
   ])("%s is worth %s", (url, worth) => {
     expect(worthReading(url)).toBe(worth);

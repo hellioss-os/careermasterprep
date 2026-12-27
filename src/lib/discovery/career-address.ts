@@ -41,6 +41,10 @@ export function wordsIn(address: string): string {
     .replace(/\.html?$/i, "")
     .replace(/_[A-Za-z]*[-_]?\d[\w-]*$/, "")
     .replace(/[-_+\s]+/g, " ")
+    // "Analyst/Consultant" loses its stroke in an address.
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    // The island is not the programming language.
+    .replace(/\b(west|central|east) java\b/gi, "$1 Jawa")
     .trim();
 }
 
