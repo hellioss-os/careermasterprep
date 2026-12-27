@@ -11,7 +11,7 @@ import { PublishedOn } from "../published-on";
 import { RoleRow } from "./role-row";
 import { checkedLine, excerptFrom, GROUPS, postingAction, publishedOn } from "./view";
 
-const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_7.5rem_9.5rem_4.5rem]";
+const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_7.5rem_9.5rem_5rem]";
 const HEADINGS = ["Role", "Place and country", "Posted", "Deadline", "Sponsorship", "Fit"];
 
 function Cell({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
