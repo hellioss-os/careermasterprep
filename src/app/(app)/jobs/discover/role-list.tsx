@@ -1,16 +1,18 @@
 import Link from "next/link";
-import { EngineBadge } from "@/components/ui/badge";
+import { Badge, EngineBadge } from "@/components/ui/badge";
 import { Exhibit } from "@/components/ui/page";
-import { daysBetween, formatDate, relativeDay, todayIn } from "@/lib/dates";
+import { daysBetween, formatDate, relativeDay } from "@/lib/dates";
 import type { Recommendation, RecommendationGroup } from "@/lib/domain/discovery";
 import { countryName } from "@/lib/profile/countries";
 import { cn, plural } from "@/lib/utils";
 import { SponsorshipBadge, SponsorshipEvidence } from "../evidence";
+import type { ExcerptFrom } from "../excerpt";
+import { PublishedOn } from "../published-on";
 import { RoleRow } from "./role-row";
-import { GROUPS, webLink } from "./view";
+import { checkedLine, excerptFrom, GROUPS, postingAction, publishedOn } from "./view";
 
-const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_6rem_9.5rem_5.5rem]";
-const HEADINGS = ["Role", "Place and country", "Posted", "Checked", "Sponsorship", "Relevance"];
+const COLUMNS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_6rem_7.5rem_9.5rem_5rem]";
+const HEADINGS = ["Role", "Place and country", "Posted", "Deadline", "Sponsorship", "Fit"];
 
 function Cell({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
@@ -21,9 +23,15 @@ function Cell({ label, className, children }: { label: string; className?: strin
   );
 }
 
-function Role({ item, today, timeZone }: { item: Recommendation; today: string; timeZone: string }) {
-  const { posting, reasons, sponsorship, relevance, relevanceReasons } = item;
+/** The saved jobs that still hold only an excerpt, by job id. */
+type Excerpts = ReadonlyMap<string, ExcerptFrom>;
+
+function Role({ item, today, timeZone, excerpts }: { item: Recommendation; today: string; timeZone: string; excerpts: Excerpts }) {
+  const { posting, reasons, sponsorship, relevance, relevanceReasons, graduation } = item;
+  // Once the person has added the text to their saved job, nothing is missing any more.
+  const excerpt = item.savedJobId ? (excerpts.get(item.savedJobId) ?? null) : posting.textKind === "snippet" ? excerptFrom(posting) : null;
   const excluded = item.group === "excluded";
+  const left = posting.deadline ? daysBetween(today, posting.deadline) : null;
   const place = posting.location;
   const countries = posting.countries.map(countryName).filter((name) => !place?.toLowerCase().includes(name.toLowerCase()));
   // The reasons of an exclusion normally quote the vacancy. The evidence steps in when they do not.
@@ -32,7 +40,8 @@ function Role({ item, today, timeZone }: { item: Recommendation; today: string; 
     <RoleRow
       id={posting.id}
       name={`${posting.title} at ${posting.company}`}
-      link={webLink(posting.url)}
+      link={postingAction(posting)}
+      excerpt={excerpt}
       savedJobId={item.savedJobId}
       selectable={!excluded}
       details={
@@ -44,10 +53,11 @@ function Role({ item, today, timeZone }: { item: Recommendation; today: string; 
           <div className="flex min-w-0 flex-col gap-5">
             <Reasons title={`Why it is under “${GROUPS[item.group].label}”`} reasons={reasons} />
             {relevance === null ? (
-              <Reasons title="Why there is no relevance score" reasons={["Relevance compares a role with your goals, and you have not set any."]} />
+              <Reasons title="Why there is no fit score" reasons={["Fit compares a role with your goals, and you have not set any."]} />
             ) : (
-              <Reasons title={`Why relevance is ${relevance} out of 100`} reasons={relevanceReasons} note="Fixed rules compare the title, place and stated experience with your goals. It is not your chance of an offer." />
+              <Reasons title={`Why fit is ${relevance} out of 100`} reasons={relevanceReasons} note="Fixed rules compare the title, place and stated experience with your goals. It is not your chance of an offer." />
             )}
+            <Reasons title="Your graduation date" reasons={[`${GRADUATION[graduation.verdict]}${graduation.quote ? ` The vacancy says: “${graduation.quote}”` : ""}`]} />
           </div>
         </div>
       }
@@ -65,13 +75,36 @@ function Role({ item, today, timeZone }: { item: Recommendation; today: string; 
           {posting.postedOn ? formatDate(posting.postedOn) : <span className="text-text-muted">Date not given</span>}
           {posting.postedOn && daysBetween(posting.postedOn, today) > 365 && <span className="block text-xs font-semibold text-warning">Over a year ago</span>}
         </Cell>
-        <Cell label="Checked">
-          <span className="first-letter:uppercase inline-block">{relativeDay(todayIn(timeZone, posting.lastSeenAt), today)}</span>
+        <Cell label="Deadline">
+          {posting.deadline ? (
+            <>
+              {formatDate(posting.deadline)}
+              <span className={cn("block text-xs", left! >= 0 && left! <= 7 ? "font-semibold text-warning" : "text-text-muted")}>{left! < 0 ? "Passed" : `Closes ${relativeDay(posting.deadline, today)}`}</span>
+            </>
+          ) : (
+            <span className="text-text-muted">Not stated</span>
+          )}
         </Cell>
         <Cell label="Sponsorship">
           <SponsorshipBadge status={sponsorship.status} />
         </Cell>
-        <Cell label="Relevance">{relevance === null ? <span className="text-text-muted">Not scored</span> : <span className="tabular-nums">{relevance} of 100</span>}</Cell>
+        <Cell label="Fit">{relevance === null ? <span className="text-text-muted">Not scored</span> : <span className="tabular-nums">{relevance} of 100</span>}</Cell>
+      </div>
+      <div className="flex flex-col gap-1 pt-1 text-sm">
+        <PublishedOn places={publishedOn(posting, item.alsoOn)} name={`${posting.title} at ${posting.company}`}>
+          {checkedLine(posting, today, timeZone)}
+        </PublishedOn>
+        {graduation.verdict !== "not_stated" && (
+          <p>
+            <Badge tone={graduation.verdict === "fits" ? "success" : "danger"}>{graduation.verdict === "fits" ? "Fits your graduation date" : "Outside your graduation date"}</Badge>
+          </p>
+        )}
+        {!excluded && relevance !== null && relevanceReasons.length > 0 && <p className="max-w-prose break-words text-text-muted">{relevanceReasons.slice(0, 2).join(" ")}</p>}
+        {excerpt && !excluded && (
+          <p className="max-w-prose break-words">
+            <span className="font-semibold">Only a short excerpt is known.</span> Read the full vacancy on {excerpt.site}, and paste its text when you tailor your CV.
+          </p>
+        )}
       </div>
       {excluded && (
         <div className="flex max-w-prose flex-col gap-1.5 pt-1 text-sm">
@@ -86,6 +119,12 @@ function Role({ item, today, timeZone }: { item: Recommendation; today: string; 
     </RoleRow>
   );
 }
+
+const GRADUATION = {
+  fits: "The stated graduation window or level includes you.",
+  does_not_fit: "The stated graduation window or level does not include you.",
+  not_stated: "Nothing here settles whether your graduation date fits.",
+};
 
 function Reasons({ title, reasons, note }: { title: string; reasons: string[]; note?: string }) {
   return (
@@ -103,11 +142,11 @@ function Reasons({ title, reasons, note }: { title: string; reasons: string[]; n
   );
 }
 
-export function RoleGroup({ group, items, count, alone, today, timeZone, all }: { /** Where all of the group is listed, when this shows only part. */ all: string | null; group: RecommendationGroup; items: Recommendation[]; count: number; /** Nothing else is on this page. */ alone: boolean; today: string; timeZone: string }) {
+export function RoleGroup({ group, items, count, alone, today, timeZone, all, excerpts, order }: { /** Where all of the group is listed, when this shows only part. */ all: string | null; group: RecommendationGroup; items: Recommendation[]; count: number; /** Nothing else is on this page. */ alone: boolean; today: string; timeZone: string; excerpts: Excerpts; /** Within the group, in words. */ order: string }) {
   const { label, meaning } = GROUPS[group];
   const more = all && (
     <Link href={all} className="flex min-h-11 items-center border-t border-border px-4 text-sm font-semibold text-accent-strong hover:bg-bg lg:px-6">
-      See all {count}: {label.toLowerCase()}
+      See {count} roles: {label.toLowerCase()}
     </Link>
   );
   const list = (
@@ -119,14 +158,14 @@ export function RoleGroup({ group, items, count, alone, today, timeZone, all }: 
       </div>
       <ul className="divide-y divide-border [&_a]:scroll-mb-40 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40">
         {items.map((item) => (
-          <Role key={item.posting.id} item={item} today={today} timeZone={timeZone} />
+          <Role key={item.posting.id} item={item} today={today} timeZone={timeZone} excerpts={excerpts} />
         ))}
       </ul>
       {more}
     </>
   );
   return (
-    <Exhibit title={`${label}, ${count}`} actions={<EngineBadge engine="rules" />} source="public job feeds, listed below, and what you declared in Settings" flush>
+    <Exhibit title={`${label}, ${count}`} actions={<EngineBadge engine="rules" />} source={`the sources named above and what you declared in Settings, ${order}`} flush>
       <p className="max-w-prose px-4 pb-3 text-sm text-text-muted lg:px-6">{meaning}</p>
       {group === "excluded" ? (
         <details open={alone} className="border-t border-border">

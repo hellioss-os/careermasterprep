@@ -9,9 +9,11 @@ import { useAction } from "@/components/use-action";
 import { CV_TEMPLATES, CV_TEMPLATE_LABELS, MAX_BATCH, type CvTemplate } from "@/lib/domain/preparation";
 import { cn, plural } from "@/lib/utils";
 import { prepareSelected } from "./discover/actions";
+import type { ExcerptFrom } from "./excerpt";
+import { FullText, Problem } from "./full-text";
 
 /** A vacancy from the public list, or a job the person has saved. A saved vacancy is always the job. */
-export type Selected = { kind: "posting" | "job"; id: string; name: string };
+export type Selected = { kind: "posting" | "job"; id: string; name: string; /** Set when only an excerpt is known, so the text is asked for. */ excerpt?: ExcerptFrom | null };
 
 const same = (a: Selected, b: Pick<Selected, "kind" | "id">) => a.kind === b.kind && a.id === b.id;
 
@@ -61,7 +63,7 @@ const LAYOUTS: Record<CvTemplate, string> = {
 
 /** Stays above the tab bar on phones and at the foot of the window on larger screens. */
 export function SelectionBar() {
-  const { items, full, clear } = useSelection();
+  const { items, full, clear, remove } = useSelection();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -82,7 +84,14 @@ export function SelectionBar() {
               <Button>Prepare</Button>
             </DialogTrigger>
             <DialogContent title={`Prepare ${plural(items.length, "application")}`} description="Nothing is sent to employers. You review every document first, and you send each application yourself.">
-              <PrepareForm onEmpty={() => setOpen(false)} />
+              <PrepareForm
+                items={items}
+                onDone={clear}
+                onRemove={(item) => {
+                  remove(item);
+                  if (items.length === 1) setOpen(false);
+                }}
+              />
             </DialogContent>
           </Dialog>
         </div>
@@ -91,14 +100,17 @@ export function SelectionBar() {
   );
 }
 
-function PrepareForm({ onEmpty }: { onEmpty: () => void }) {
+const SKIPPED = "Without it, the CV and the checks rest on the title and a few words.";
+
+/** For the selection, and for one role on its own. */
+export function PrepareForm({ items, onDone, onRemove }: { items: Selected[]; onDone?: () => void; onRemove?: (item: Selected) => void }) {
   const router = useRouter();
-  const { items, remove, clear } = useSelection();
   const { run, pending, error } = useAction(prepareSelected, ({ batchId }) => {
     router.push(`/prepare/${batchId}`);
-    clear();
+    onDone?.();
   });
   const ids = (kind: Selected["kind"]) => items.filter((i) => i.kind === kind).map((i) => i.id);
+  const excerpts = items.filter((i) => i.excerpt);
   return (
     <form
       method="post"
@@ -106,27 +118,49 @@ function PrepareForm({ onEmpty }: { onEmpty: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
-        run({ postingIds: ids("posting"), jobIds: ids("job"), template: data.get("template") as CvTemplate, withCoverLetter: data.has("letter") });
+        const texts = excerpts.flatMap(({ kind, id }) => {
+          const text = String(data.get(`text ${id}`) ?? "").trim();
+          return text ? [{ kind, id, text }] : [];
+        });
+        run({ postingIds: ids("posting"), jobIds: ids("job"), template: data.get("template") as CvTemplate, withCoverLetter: data.has("letter"), texts });
       }}
     >
-      <ul aria-label="Selected roles" className="max-h-40 divide-y divide-border overflow-y-auto rounded-md border border-border">
-        {items.map((item) => (
-          <li key={`${item.kind} ${item.id}`} className="flex items-center gap-2 pl-3 text-sm">
-            <span className="min-w-0 flex-1 py-2 break-words">{item.name}</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove ${item.name}`}
-              onClick={() => {
-                remove(item);
-                if (items.length === 1) onEmpty();
-              }}
-            >
-              <X aria-hidden />
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {onRemove && (
+        <ul aria-label="Selected roles" className="max-h-40 divide-y divide-border overflow-y-auto rounded-md border border-border">
+          {items.map((item) => (
+            <li key={`${item.kind} ${item.id}`} className="flex items-center gap-2 pl-3 text-sm">
+              <span className="min-w-0 flex-1 py-2 break-words">{item.name}</span>
+              <Button variant="ghost" size="icon" aria-label={`Remove ${item.name}`} onClick={() => onRemove(item)}>
+                <X aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {excerpts.length > 0 && (
+        <section className="flex flex-col gap-3">
+          {onRemove ? (
+            <>
+              <p className="text-sm">
+                <span className="font-semibold">Only a short excerpt is known of {items.length === 1 ? "this role" : `${excerpts.length} of these roles`}.</span> Paste the full text so the CV can match it. {SKIPPED}
+              </p>
+              {excerpts.map((item) => (
+                <details key={item.id} className="rounded-md border border-border px-3">
+                  <summary className="min-h-11 py-3 text-sm font-semibold break-words text-accent-strong">Add the text: {item.name}</summary>
+                  <div className="pb-3">
+                    <FullText name={`text ${item.id}`} from={item.excerpt!} />
+                  </div>
+                </details>
+              ))}
+            </>
+          ) : (
+            <>
+              <FullText name={`text ${excerpts[0]!.id}`} from={excerpts[0]!.excerpt!} />
+              <Notice tone="warning">You can leave this empty. {SKIPPED}</Notice>
+            </>
+          )}
+        </section>
+      )}
       <fieldset className="flex flex-col">
         <legend className="mb-1 text-sm font-semibold">CV layout</legend>
         {CV_TEMPLATES.map((template) => (
@@ -146,7 +180,7 @@ function PrepareForm({ onEmpty }: { onEmpty: () => void }) {
           <span className="block text-text-muted">A starting point from your confirmed facts, for you to edit.</span>
         </span>
       </label>
-      {error && <Notice tone="danger">{error}</Notice>}
+      <Problem>{error}</Problem>
       <Button type="submit" pending={pending}>
         {pending ? "Starting" : `Prepare ${plural(items.length, "application")}`}
       </Button>
