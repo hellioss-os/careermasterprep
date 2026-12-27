@@ -7,9 +7,9 @@ import { SourceProblem, type Reader } from "../http";
 
 /*
  * Stands in for three functions that the layer for employers' own sites is building. When they are there, this file becomes:
- *   export { storeRows } from "../refresh";
+ *   export { storeRows, type PostingRow as Row } from "../refresh";
  *   export { isAllowed } from "../robots";
- *   export { readJobPage } from "@/lib/discovery/job-page";
+ *   export { readJobPage, type JobPage } from "@/lib/discovery/job-page";
  */
 
 export type Row = typeof postings.$inferInsert;
