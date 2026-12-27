@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAREER_SITES } from "@/content/sources/careers";
 import { BOARDS } from "@/content/sources/boards";
-import { askingForMore, placeInAddress, vacancyId, wordsIn, workBehind, worthReading } from "@/lib/discovery/career-address";
+import { askingForMore, isCounterWork, placeInAddress, vacancyId, wordsIn, workBehind, worthReading } from "@/lib/discovery/career-address";
 import { searchOnlyPlatform } from "@/lib/discovery/search-only";
 
 const WD = "https://example.wd3.myworkdayjobs.com/Campus/job";
@@ -70,6 +70,10 @@ describe("titles", () => {
     expect(workBehind("Intern, Chemistry Lab", "consumer goods")).toBeNull();
     expect(workBehind("Design & Video Creative Associate", "consulting")).toBeNull();
     expect(workBehind("Graduate Programme", "energy")).toBeNull();
+  });
+  it("knows shop and shift work under an office word", () => {
+    for (const title of ["Casual Merchandiser - Brisbane North", "Banking Consultant, Cooktown QLD", "Retail Sales & Service Consultant", "Operations Apprentice"]) expect(isCounterWork(title)).toBe(true);
+    for (const title of ["Management Consultant, Retail", "Merchandising Analyst", "Business Banking Analyst", "Operations Associate"]) expect(isCounterWork(title)).toBe(false);
   });
   it("knows who has years behind them", () => {
     expect(askingForMore("Supervising Associate, Audit")).toBe(true);

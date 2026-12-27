@@ -179,6 +179,18 @@ describeDb("employers' own sites", () => {
     expect(await rows(s)).toHaveLength(3);
   });
 
+  it("does not take the name of an employer for a visa", async () => {
+    const s = site("named", { company: "Visa" });
+    const urls = [address(7001), address(7002)];
+    web.set(urls[0]!, vacancy("Graduate Consultant", { description: `<p>${TEXT}</p><p>Visa requires at least 3 days in the office.</p>` }));
+    web.set(urls[1]!, vacancy("Graduate Consultant", { description: `<p>${TEXT}</p><p>Visa will not provide sponsorship for this role.</p>` }));
+    web.set(s.sitemaps[0]!, map(urls));
+    await read(s);
+    const [first, second] = await rows(s);
+    expect(first!.sponsorship).toMatchObject({ status: "unknown", evidence: [] });
+    expect(second!.sponsorship).toMatchObject({ status: "none", evidence: [{ excerpt: "Visa will not provide sponsorship for this role." }] });
+  });
+
   it("is started by the scheduler only, one layer at a time", async () => {
     vi.stubEnv("CRON_SECRET", "test-secret-of-some-length");
     const call = (query: string, secret: string) => GET(new Request(`https://app.example.com/api/cron/refresh${query}`, { headers: { authorization: `Bearer ${secret}` } }));

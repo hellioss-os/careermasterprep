@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { CAREER_SITES } from "@/content/sources/careers";
 import { db, postings, skippedPages } from "@/db";
 import { daysBetween, todayIn } from "@/lib/dates";
-import { askingForMore, placeInAddress, vacancyId, workBehind, worthReading } from "@/lib/discovery/career-address";
+import { askingForMore, isCounterWork, placeInAddress, vacancyId, workBehind, worthReading } from "@/lib/discovery/career-address";
 import { countriesOf, countryLabel } from "@/lib/discovery/countries";
 import { readJobPage, statedDeadline } from "@/lib/discovery/job-page";
 import { looksRelevant } from "@/lib/discovery/select";
@@ -157,7 +157,7 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
         else if (site.country) job.places = (job.places.length ? job.places : [{ text: countryLabel(site.country), country: null }]).map(({ text }) => ({ text, country: site.country! }));
         countries = countriesOf(job.places);
       }
-      const fits = !askingForMore(job.title) && [job.department, workBehind(job.title, site.sector)].some((department) => looksRelevant({ title: job.title, department, countries }));
+      const fits = !askingForMore(job.title) && !isCounterWork(job.title) && [job.department, workBehind(job.title, site.sector)].some((department) => looksRelevant({ title: job.title, department, countries }));
       const over = job.deadline !== null && job.deadline < today;
       const row = fits && !over ? await toRow(source, { ...job, externalId: id, company: site.brands ? job.company : null, deadline: statedDeadline(job) }, { description: job.description, readOn: today }, known.get(id), getRegister) : null;
       if (row) rows.push(row);

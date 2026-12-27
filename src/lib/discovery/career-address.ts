@@ -95,6 +95,11 @@ const US_OR_INDIAN_CODE = / (A[LKZRP]|C[AOT]|DE|FL|GA|GJ|HR|I[LNA]|K[SYAL]|LA|M[
 const PRACTISED = /\b(supervising associate|senior associate|experimente(es?|s)?|gerente|jefe|jefa|encargad[oa]|chef(fe)? de|berufserfahren\w*|teamleiter\w*|asociado senior)\b/;
 export const askingForMore = (title: string): boolean => careerStage(title, null) === "senior" || (PRACTISED.test(normalise(title)) && !/\b(stage|stagiaire|alternan\w*|intern(ship)?|trainee|graduate|praktik\w*|werkstudent\w*)\b/i.test(title));
 
+/** Shop, branch and shift work that shares a word such as "consultant" or "operations" with the work this app is about. */
+const COUNTER_WORK =
+  /\b((casual|field|part[- ]time|weekend) merchandisers?|retail( sales| engagement)?( &| and)?( service)? (consultants?|assistants?|advis[eo]rs?|associates?|executives?|key holders?)|(home |branch )?banking consultants?|personal bankers?|tellers?|beauty (consultants?|advis[eo]rs?)|desk consultants?|service desk|operations? (agents?|apprentices?)|plumbers?|electricians?|fitters?|welders?|medical officers?|casual)\b/i;
+export const isCounterWork = (title: string): boolean => COUNTER_WORK.test(title);
+
 /**
  * How soon a page is worth reading, from its address alone. Null: the address already shows that the app would not keep it.
  * 3 is a starter role in a country the app keeps, 0 an address that says little.
@@ -102,7 +107,7 @@ export const askingForMore = (title: string): boolean => careerStage(title, null
 export function worthReading(address: string): number | null {
   const words = wordsIn(address);
   if (!words) return 0;
-  if (askingForMore(words) || familiesOf(words, "consulting").length === 0) {
+  if (askingForMore(words) || isCounterWork(words) || familiesOf(words, "consulting").length === 0) {
     // A title in letters this app has no words for says nothing either way.
     return /[^\u0000-\u024f\s\d]{2}/.test(words) ? 0 : null;
   }

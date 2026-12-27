@@ -218,6 +218,14 @@ async function refreshBoard(board: Board, reader: Reader, getRegister: () => Pro
   return report;
 }
 
+/** "Visa requires three days in the office" is about the employer of that name. It is written differently while the rules read it, and put back. */
+const NAMED_VISA = /\bVisa\b(?! (sponsor|requirement|status|holder|applica|support|waiver|type|restrict|category|process))/g;
+function sponsorshipIn(company: string, description: string, source: Parameters<typeof readSponsorship>[1]): Sponsorship {
+  if (company !== "Visa") return readSponsorship(description, source);
+  const found = readSponsorship(description.replace(NAMED_VISA, "Vysa"), source);
+  return { ...found, evidence: found.evidence.map((e) => ({ ...e, excerpt: e.excerpt.replaceAll("Vysa", "Visa") })) };
+}
+
 /** A vacancy whose full text was read, as it is stored. Null when the text asks for more experience than this app is about. */
 export async function toRow(
   source: VacancySource,
@@ -232,7 +240,7 @@ export async function toRow(
   const requirements = toStored(findRequirements(description));
   if (careerStage(posting.title, yearsAsked(requirements)) === "senior") return null;
   const company = posting.company ?? source.company;
-  let sponsorship = readSponsorship(description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
+  let sponsorship = sponsorshipIn(company, description, { sourceName: `Vacancy at ${company}`.slice(0, 120), url: posting.url, postedOn: posting.postedOn, checkedOn: readOn, countries });
   if (source.ukRegisterName && countries.includes("GB") && sponsorship.status === "unknown") {
     const register = await getRegister();
     // The register was out of reach today, so what it said last time stands, with its own dates.
