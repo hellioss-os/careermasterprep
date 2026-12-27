@@ -1,4 +1,4 @@
-import type { SourceAdapter } from "@/lib/domain/discovery";
+import type { Platform, SourceAdapter } from "@/lib/domain/discovery";
 import type { JobRequirements } from "@/lib/domain/fit";
 import type { Market } from "@/lib/domain/mobility";
 
@@ -22,6 +22,26 @@ export type Board = {
    * The exact entry in the UK register of licensed sponsors that is this employer, looked up by a person.
    * Company names are too alike to be matched by a program: "Stripe Consulting Limited" is not Stripe.
    */
+  ukRegisterName?: string;
+};
+
+/** An employer's own site, read through the sitemap it publishes for crawlers. */
+export type CareerSite = {
+  adapter: "careers";
+  /** A short name of its own. It must not change, because vacancies are stored under it. */
+  board: string;
+  company: string;
+  sector: Sector | null;
+  platform: Extract<Platform, "company" | "workday">;
+  /** Sitemaps, or lists of sitemaps. */
+  sitemaps: string[];
+  /** Which sitemaps of a list to read. All of them when left out. */
+  lists?: RegExp;
+  /** Which addresses are vacancies. */
+  pages: RegExp;
+  /** YYYY-MM-DD of the day it was last read from end to end by hand. */
+  verifiedOn: string;
+  /** See `Board`. */
   ukRegisterName?: string;
 };
 
