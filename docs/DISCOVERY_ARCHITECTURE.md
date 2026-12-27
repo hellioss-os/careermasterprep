@@ -49,3 +49,23 @@ stays unknown.
 ## Taken from ai-job-search (MIT, commit `af68201`)
 Ideas, written anew: queries by kind of work rather than by job title, a listing page is not a vacancy, a vacancy that has closed is recorded and not dropped, the same text in several cities is one line, and a health check for each source. Its LinkedIn
 adapter is for personal use only and is not used.
+
+## Runs
+The host allows each address one run a day, of at most 300 seconds. Times are UTC.
+
+| Time | Address | What |
+| --- | --- | --- |
+| 19:17 | `/api/cron/search` | Up to 15 searches of the daily plan |
+| 20:17 | `/api/cron/refresh` | Feeds of 74 employers' boards |
+| 21:17, 22:17, 23:17 | `/api/cron/refresh?layer=careers` | 95 employers' own sites, stalest first |
+
+After each run the records of one vacancy are linked. Every reading is kept in `sync_log` for 30 days.
+
+## Limits found while testing
+- **Indeed:** the search index does not name the employer, so no role can be kept. **SEEK Australia:** the same. Neither is integrated.
+- **JobStreet:** single vacancies for Singapore and Malaysia, almost none for Indonesia. **Glints, Glassdoor:** a few, many of them old or undated.
+- **Workday** gives at most 100 vacancies in some sitemaps, so large employers there are read in part.
+- **Not readable:** McKinsey, DBS, NAB, Deloitte UK, Arthur D. Little, Alvarez & Marsal and Astra refuse or do not answer. Bain, L.E.K., Simon-Kucher, KPMG UK, Macquarie, IBM and Telkom list no vacancies in their sitemaps. Shopee, Sea and Infosys need scripts. bp, BCA, TikTok,
+  Lazada, J.P. Morgan and Rio Tinto had no sitemap at the addresses tried.
+- A search result is a title, a place and an excerpt. Its fit is scored at 80 at most, and it stays unverified until an employer's own page matches it.
+

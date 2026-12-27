@@ -16,6 +16,7 @@ import type { Sponsorship } from "@/lib/domain/mobility";
 import { UserError } from "@/lib/errors";
 import { roleKey } from "@/lib/jobs/links";
 import { findRequirements, toStored } from "@/lib/jobs/requirements";
+import { consolidate } from "./consolidate";
 import { adapters, readBoard } from "./adapters";
 import { createReader, SourceProblem, type Reader, type ReaderOptions } from "./http";
 import { logSync } from "./log";
@@ -348,5 +349,6 @@ export async function requestRefresh(_user: CurrentUser, { boards = BOARDS, lock
   const chosen = order.slice(0, ON_REQUEST_BOARDS).map((b) => b.board);
   const report = await readInLanes(chosen, { until: now.getTime() + ON_REQUEST_MS, ...options });
   const read = report.boards.filter((b) => b.finished);
+  await consolidate();
   return { checked: read.filter((b) => b.ok).length, failed: read.filter((b) => !b.ok).length };
 }
