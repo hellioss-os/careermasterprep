@@ -224,6 +224,8 @@ const SECTOR_WORDS: Record<Sector, RegExp> = {
 };
 
 /** With `brief` only the number is worked out. Sentences for thousands of vacancies that nobody sees take longer than the rest. */
+const KNOWN_FROM_EXCERPT = 0.8;
+
 export function relevanceOf(p: RankedPosting, person: Seeker, brief = false): Pick<Ranking, "relevance" | "relevanceReasons"> {
   const { roles, countries: wantedCountries, spoken, skills } = prepare(person);
   if (!person.targetRoles.length && !person.targetIndustries.length && !wantedCountries.length) {
@@ -283,7 +285,10 @@ export function relevanceOf(p: RankedPosting, person: Seeker, brief = false): Pi
     for (const l of missing) say(() => l.text.startsWith("Written in") ? `The vacancy is written in ${l.language}, which you have not listed.` : `It asks for ${l.language}, which you have not listed.`);
   }
   const weight = parts.reduce((n, [, w]) => n + w, 0);
-  return { relevance: weight ? Math.round(parts.reduce((n, [s, w]) => n + s * w, 0) / weight) : null, relevanceReasons: reasons };
+  // A title and a place are not the whole job, so no such role may look like a perfect match.
+  const known = p.textKind === "snippet" ? KNOWN_FROM_EXCERPT : 1;
+  if (known < 1) say(() => "Only an excerpt is known, not what the job asks for, which lowers the score.");
+  return { relevance: weight ? Math.round((known * parts.reduce((n, [s, w]) => n + s * w, 0)) / weight) : null, relevanceReasons: reasons };
 }
 
 export function rankPosting(p: RankedPosting, person: Seeker): Ranking {

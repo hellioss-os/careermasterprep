@@ -138,6 +138,13 @@ describe("relevance", () => {
     }
     expect(rank("Work with clients.", { title: "Operations Analyst (English Speaker)" }).relevance).toBe(plain.relevance);
   });
+  it("scores a role lower when only an excerpt is known, and says so", () => {
+    const full = rank("Work with clients.");
+    const excerpt = rank("Work with clients.", { textKind: "snippet" });
+    expect(excerpt.relevance!).toBeLessThanOrEqual(80);
+    expect(excerpt.relevance!).toBeLessThan(full.relevance!);
+    expect(excerpt.relevanceReasons.join(" ")).toMatch(/Only an excerpt/);
+  });
   it("counts skills their confirmed facts show", () => {
     const facts = [{ kind: "project" as const, title: "Survey", organization: "", detail: "Built an Excel model" }];
     expect(rank("Requirements:\n- Excel\n- SQL", {}, { facts }).relevanceReasons.join(" ")).toMatch(/1 of the 2 skills/);

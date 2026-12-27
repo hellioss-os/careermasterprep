@@ -8,7 +8,7 @@ import type { ExcerptFrom } from "../excerpt";
 
 /** In the order of the list. */
 export const GROUPS: Record<RecommendationGroup, { label: string; meaning: string }> = {
-  sponsored: { label: "Sponsorship stated", meaning: "The vacancy says sponsorship is available. Read its exact words before you rely on it." },
+  sponsored: { label: "Confirmed sponsorship", meaning: "The vacancy says sponsorship is available. Read its exact words before you rely on it." },
   open_to_you: { label: "Open to you", meaning: "You declared that you may already work in these countries." },
   unverified: { label: "Not verified", meaning: "Nothing settles whether you could be hired from abroad. Ask the employer before you spend much time." },
   excluded: { label: "Not open to you", meaning: "The vacancy rules you out as it is written, for the reason shown on each one." },

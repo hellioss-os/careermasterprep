@@ -20,9 +20,9 @@ describe("links", () => {
   });
 
   it("knows the sites it must not fetch", () => {
-    for (const host of ["www.linkedin.com", "id.linkedin.com", "LINKEDIN.COM.", "lnkd.in", "id.indeed.com", "indeed.co.uk", "sg.indeed.com", "glassdoor.sg", "www.glassdoor.com.au"])
+    for (const host of ["glints.com", "employers.glints.com", "id.jobstreet.com", "sg.jobstreet.com", "www.jobstreet.co.id", "www.seek.com.au", "au.seek.com", "hk.jobsdb.com", "www.linkedin.com", "id.linkedin.com", "LINKEDIN.COM.", "lnkd.in", "id.indeed.com", "indeed.co.uk", "sg.indeed.com", "glassdoor.sg", "www.glassdoor.com.au"])
       expect(isNoFetchSite(host), host).toBe(true);
-    for (const host of ["careers.example.com", "notlinkedin.com", "linkedin.com.example.org", "indeedjobs.example"]) expect(isNoFetchSite(host), host).toBe(false);
+    for (const host of ["careers.example.com", "seek.example.com", "glintsolar.com", "careers.seekltd.example", "notlinkedin.com", "linkedin.com.example.org", "indeedjobs.example"]) expect(isNoFetchSite(host), host).toBe(false);
   });
 });
 

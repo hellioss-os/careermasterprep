@@ -4,7 +4,7 @@ import { normalise } from "./text";
 /** Their terms forbid automated access, so the app keeps the link and asks for the text instead. */
 export function isNoFetchSite(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.+$/, "");
-  return /(^|\.)(linkedin|indeed|glassdoor)\.([a-z]{2,4}|com?\.[a-z]{2})$/.test(host) || /(^|\.)lnkd\.in$/.test(host);
+  return /(^|\.)(linkedin|indeed|glassdoor|glints|jobstreet|jobsdb|seek)\.([a-z]{2,4}|com?\.[a-z]{2})$/.test(host) || /(^|\.)lnkd\.in$/.test(host);
 }
 
 export function parseJobUrl(value: string): URL | null {

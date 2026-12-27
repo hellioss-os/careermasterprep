@@ -10,7 +10,7 @@ export type LinkResult = { status: "read"; draft: JobDraft; url: string; note: s
 
 const REFUSALS: Record<FetchFailure, string> = {
   bad_url: "This link cannot be read. It must be an ordinary http or https page.",
-  no_fetch_site: "LinkedIn, Indeed and Glassdoor do not allow apps to read their pages, so this link was not opened.",
+  no_fetch_site: "This job board does not allow apps to read its pages, so the link was not opened.",
   private_address: "This link does not lead to a public website, so it was not opened.",
   not_found: "The site says this page does not exist. The job may have been taken down.",
   refused: "The site refused to show this page to the app. It may need a sign-in or block automated visits.",

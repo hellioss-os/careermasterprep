@@ -43,7 +43,7 @@ export function WiderSearch({ role, country, place }: { role: string; country: s
         <span className="min-w-0 break-words">{searching ? "Searching wider" : `Search wider for ${what}`}</span>
       </Button>
       <p role="status" className="min-w-0 text-sm break-words text-text-muted">
-        {searching ? "This can take a minute. You can go on using the page." : answer}
+        {searching ? "This can take a minute. You can go on using the page." : (answer ?? "Sends these words to a search service, Firecrawl, without your name.")}
       </p>
     </div>
   );
