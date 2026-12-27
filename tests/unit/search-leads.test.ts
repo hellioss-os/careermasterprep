@@ -18,6 +18,10 @@ describe("LinkedIn", () => {
     });
     expect(lead(at("strategy-consultant-trainee-july-2027-at-fabrikam-partners-1234567"), "Strategy Consultant ...")).toMatchObject({ title: "Strategy Consultant Trainee July 2027", company: "Fabrikam Partners", location: null, countries: ["SG"] });
   });
+  it("writes names as the page does, and leaves out a reference number", () => {
+    expect(lead(at("graduate-analyst-fintech-%E2%80%93-23024-at-contoso-bank-n-v-4504129757", "nl"), "Graduate Analyst, FinTech bij Contoso Bank N.V.")).toMatchObject({ title: "Graduate Analyst, FinTech", company: "Contoso Bank N.V.", countries: ["NL"] });
+    expect(lead(at("business-analyst-graduate-at-contoso-b-corp%E2%84%A2-4504129757", "nl"), "Business Analyst Graduate", "Solliciteer naar Business Analyst Graduate bij Contoso B Corp™ in Amsterdam. Fulltime Instapniveau rol.")).toMatchObject({ company: "Contoso B Corp", location: "Amsterdam", level: "Entry level", employmentType: "Full-time" });
+  });
   it("reads the Indonesian page", () => {
     expect(lead(at("business-strategy-associate-at-pt-contoh-global-4499329271", "id"), "Business Strategy Associate di PT Contoh Global", "Lamar Business Strategy Associate di PT Contoh Global, Jakarta. Peran Penuh waktu Tingkat pemula.")).toMatchObject({ company: "PT Contoh Global", location: "Jakarta", countries: ["ID"], employmentType: "Full-time", level: "Entry level" });
   });
@@ -29,6 +33,8 @@ describe("LinkedIn", () => {
     expect(lead(at("analyst-at-large-at-contoso-4455621806"), "Analyst at Large")).toMatchObject({ title: "Analyst at Large", company: "Contoso" });
     expect(lead(at("graduate-analyst-at-x-y-global-4455621806"), "Graduate Analyst")).toBe("no_employer");
     expect(lead(at("graduate-commercial-consultant-at-targetjobs-uk-4502136422", "uk"), "Graduate Commercial Consultant at targetjobs UK")).toBe("no_employer");
+    expect(lead(at("consulting-associate-%40-contoso-at-fabrikam-4495135748"), "Consulting Associate @ Contoso at Fabrikam")).toBe("no_employer");
+    expect(lead(at("energy-analyst-at-green-careers-4495135748"), "Energy Analyst at Green Careers")).toBe("no_employer");
     expect(lead(at("4455621806"), "Graduate Analyst")).toBe("no_title");
     expect(lead(at("4455621806"), "Contoso hiring Graduate Analyst in London, England, United Kingdom | LinkedIn")).toMatchObject({ company: "Contoso", title: "Graduate Analyst", countries: ["GB"] });
   });
@@ -87,7 +93,7 @@ describe("what is long gone", () => {
   it("is told by its number or by the year in its title", () => {
     expect(lead("https://www.glassdoor.com/job-listing/jv?jl=1005970075085", "Fabrikam hiring Business Analyst Job in Jakarta")).toBe("old");
     expect(lead("https://sg.jobstreet.com/job/89723322", "Business Analyst | Singapore | Contoso - Jobstreet")).toBe("old");
-    expect(lead(`https://glints.com/sg/opportunities/jobs/2019-market-data-analyst-summer-internship/${GLINT}`, "2019 Market Data Analyst - Summer Internship")).toBe("old");
+    expect(lead(`https://glints.com/sg/opportunities/jobs/2019-market-data-analyst-summer-internship/${GLINT}`, "2019 Market Data Analyst - Summer Internship Jobs at Contoso, Singapore ...")).toBe("old");
     expect(lead(`https://glints.com/sg/opportunities/jobs/valuations-analyst/${GLINT}`, "Valuations Analyst Jobs at Contoso Pte. Ltd., Singapore ...")).toMatchObject({ title: "Valuations Analyst", company: "Contoso Pte. Ltd.", countries: ["SG"] });
   });
 });

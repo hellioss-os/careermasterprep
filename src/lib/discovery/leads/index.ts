@@ -27,11 +27,12 @@ export function searchOnlyPlatform(address: string): SearchOnlyPlatform | null {
 
 /** The board keeps the employer's name to itself, or names a site that repeats other employers' vacancies. */
 const HIDDEN =
-  /^(confidential|private advertiser|anonymous|company|perusahaan (rahasia|dirahasiakan)|undisclosed|n\/a|targetjobs|acca careers|prosple|gradconnection|bright network|milkround|jobgether|lensa|talentify|jobstreet|glints|glassdoor|indeed|kalibrr|dealls|jobs? ?ai|efinancialcareers|gradcracker|student ?circus|hiredly|fastjobs|foundit|loker)\b/i;
+  /^(confidential|private advertiser|anonymous|company|perusahaan (rahasia|dirahasiakan)|undisclosed|n\/a|targetjobs|acca careers|prosple|gradconnection|bright network|milkround|jobgether|lensa|talentify|jobstreet|glints|glassdoor|indeed|kalibrr|dealls|jobs? ?ai|efinancialcareers|gradcracker|student ?circus|hiredly|fastjobs|foundit|loker)\b|\b(careers|jobs)$/i;
 /** Enough to recognise the vacancy by. An index sometimes gives a good part of the page, and that is not kept. */
 const LONGEST_EXCERPT = 600;
 /** Without links and headings. */
-const plain = (excerpt: string) => windowAround(oneLine(excerpt.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*#]+/g, " ")), 0, LONGEST_EXCERPT);
+const unmarked = (text: string) => text.replace(/[™®©]/g, "");
+const plain = (excerpt: string) => windowAround(oneLine(unmarked(excerpt).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*#]+/g, " ")), 0, LONGEST_EXCERPT);
 
 /** Programmes that train graduates for the business as a whole. A board gives no department that would say more. */
 const GENERAL_PROGRAMME =
@@ -64,7 +65,7 @@ export function readResult(result: Found): Reading {
   const excerpt = plain(result.excerpt);
   const url = new URL(result.url);
   url.hostname = url.hostname.toLowerCase();
-  const draft = BOARDS[platform].read(url, oneLine(result.title), excerpt);
+  const draft = BOARDS[platform].read(url, oneLine(unmarked(result.title)), excerpt);
   if (!draft) return drop("not_a_vacancy");
   if (draft.closed) return { kind: "closed", platform, externalId: draft.externalId };
   const { title, company, closed: _closed, old, ...rest } = draft;

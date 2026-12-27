@@ -30,7 +30,10 @@ export const readLinkedIn: BoardReader = (url, rawTitle, excerpt) => {
   const hiring = /^(.+?) hiring (.+?)(?: in ([^|]+?))?$/.exec(title);
 
   if (split !== undefined) {
-    draft.title = restore(words.slice(0, split), [title, excerpt]).text;
+    // A number at the end is the reference of whoever posted it.
+    const role = words.slice(0, split);
+    while (role.length > 2 && /^\d{4,}$/.test(role.at(-1)!) && !/^20\d\d$/.test(role.at(-1)!)) role.pop();
+    draft.title = restore(role, [title, excerpt]).text;
     const name = words.slice(split + 1);
     const employer = restore(name, [title, excerpt]);
     // "s-p-global" could be written in several ways.
@@ -44,6 +47,8 @@ export const readLinkedIn: BoardReader = (url, rawTitle, excerpt) => {
     draft.title = hiring[2]!;
     draft.location = hiring[3] ?? null;
   }
+  // "Consulting Associate @ Contoso at Fabrikam": the one who posts it is not the employer.
+  if (/ @ /.test(draft.title ?? "")) draft.company = null;
   const [, kind = null, level = null] = LINE.exec(excerpt) ?? [];
   const named = draft.location ? countriesFromText(draft.location) : [];
   return {

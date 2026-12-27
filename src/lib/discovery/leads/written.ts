@@ -13,7 +13,7 @@ export function slugWords(part: string): string[] {
   } catch {
     // A broken escape. The part is read as it stands.
   }
-  return normalise(text).split(" ").filter(Boolean);
+  return normalise(text.replace(/[™®©]/g, " ")).split(" ").filter(Boolean);
 }
 
 /** The piece of the text that has exactly these words in a row, as it is written there. An address may say "and" for "&", or leave it out. */
@@ -28,6 +28,8 @@ export function writtenAs(wanted: string[], text: string): { text: string; end: 
   const piece = text.slice(start, end);
   // "Internship (2027)" ends with its bracket.
   if (piece.lastIndexOf("(") > piece.lastIndexOf(")") && text[end] === ")") end++;
+  // "Contoso N.V." and "L.E.K."
+  if (text[end] === "." && /\.\p{L}$/u.test(piece)) end++;
   return { text: text.slice(start, end), end };
 }
 
