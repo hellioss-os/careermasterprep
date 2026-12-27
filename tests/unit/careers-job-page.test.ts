@@ -63,6 +63,10 @@ describe("a vacancy on an employer's own page", () => {
     expect(readJobPage(page(ld({ jobLocation: { address: { addressLocality: "Singapore", addressRegion: "unavailable", addressCountry: "Singapore" } } })), URL_)!.places).toEqual([{ text: "Singapore", country: "Singapore" }]);
   });
 
+  it("leaves out a region that is only the start of the town or a number", () => {
+    for (const addressRegion of ["Sing", "01"]) expect(readJobPage(page(ld({ jobLocation: { address: { addressLocality: "Singapore", addressRegion, addressCountry: "SG" } } })), URL_)!.places).toEqual([{ text: "Singapore, SG", country: "SG" }]);
+  });
+
   it.each([
     ["Sydney, NSW, AU, 2000", "AU"],
     ["Makati, PH", "PH"],

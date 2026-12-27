@@ -91,7 +91,11 @@ function placesOf(posting: Json): FeedPlace[] | null {
       return text ? [{ text, country: lastCountry(text) }] : [];
     }
     const country = part(isObject(address.addressCountry) ? address.addressCountry.name : address.addressCountry);
-    const parts = [part(address.addressLocality), part(address.addressRegion), country].filter((p) => p !== null);
+    const town = part(address.addressLocality);
+    const region = part(address.addressRegion);
+    // Some systems repeat the start of the town as its region, or give a number: "Redcliffe, Redc", "Singapore, 01".
+    const odd = region !== null && (/^\d+$/.test(region) || (town !== region && town?.toLowerCase().startsWith(region.toLowerCase())));
+    const parts = [town, odd ? null : region, country].filter((p) => p !== null);
     if (parts.length) return [{ text: [...new Set(parts.flatMap((p) => p.split(/,\s*/)))].join(", "), country }];
     const text = part(address.streetAddress);
     return text ? [{ text, country: lastCountry(text) }] : [];

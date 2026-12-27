@@ -124,7 +124,7 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
   };
 
   /** Pages without a vacancy in them. They count as read only once the site has shown one that has. */
-  let blanks: string[] = [];
+  const blanks: string[] = [];
   let vacancies = 0;
   let misses = 0;
   let trouble: string | null = null;
