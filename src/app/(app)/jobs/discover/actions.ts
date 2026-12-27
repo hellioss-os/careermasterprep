@@ -52,6 +52,7 @@ export const checkForNewRoles = userAction(z.null(), async function checkForNewR
 export const addFullText = userAction(vacancy.extend({ text: fullText }), async function addFullText({ text, ...from }, user) {
   const id = await jobFor(user, from);
   await saveFullText(user, id, text);
+  revalidatePath(`/jobs/${id}`);
   return id;
 });
 
