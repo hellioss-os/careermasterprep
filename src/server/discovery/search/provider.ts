@@ -29,14 +29,14 @@ const resultSchema = z.object({ url: z.url({ protocol: /^https?$/ }).max(2000), 
 export const searchReady = () => Boolean(env().FIRECRAWL_API_KEY);
 
 /** Asks the search index for results only, never for the contents of the pages it finds. */
-export async function searchWeb(query: string, { limit = 10 }: { limit?: number } = {}): Promise<SearchAnswer> {
+export async function searchWeb(query: string, { limit = 10, recent = false }: { limit?: number; /** Only pages found or changed in the last month. */ recent?: boolean } = {}): Promise<SearchAnswer> {
   const { FIRECRAWL_API_KEY: key, FIRECRAWL_BASE_URL: base = BASE } = env();
   if (!key) return { ok: false, reason: "not_set_up", problem: "The search index has no key yet." };
   try {
     const response = await fetch(new URL("/v2/search", base), {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ query: query.slice(0, 500), limit, sources: ["web"], lane: "instant" }),
+      body: JSON.stringify({ query: query.slice(0, 500), limit, sources: ["web"], lane: "instant", ...(recent && { tbs: "qdr:m" }) }),
       redirect: "error",
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
