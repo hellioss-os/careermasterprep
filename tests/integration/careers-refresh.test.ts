@@ -215,6 +215,21 @@ describeDb("employers' own sites", () => {
     expect(await skipped(s)).toEqual([]);
   });
 
+  it("gets past pages without a vacancy on a site that has shown some, and tries them again soon", async () => {
+    const s = site("blanks");
+    web.set(s.sitemaps[0]!, map([address(9000)]));
+    web.set(address(9000), vacancy("Graduate Consultant"));
+    await read(s);
+    const blank = Array.from({ length: 10 }, (_, i) => 9101 + i);
+    web.set(s.sitemaps[0]!, map([address(9000), ...blank.map((id) => address(id))]));
+    for (const id of blank) web.set(address(id), "<html><body>Something else</body></html>");
+    expect(await read(s)).toMatchObject({ ok: true, read: 10, stored: 0, closed: 0 });
+    expect(await read(s)).toMatchObject({ read: 0 });
+    await db().update(skippedPages).set({ readOn: sql`${skippedPages.readOn} - 3` }).where(eq(skippedPages.board, s.board));
+    web.set(address(9101), vacancy("Graduate Analyst"));
+    expect(await read(s)).toMatchObject({ stored: 1 });
+  });
+
   it("leaves a site alone that refuses its pages", async () => {
     const s = site("refusing");
     const urls = Array.from({ length: 10 }, (_, i) => address(5000 + i));

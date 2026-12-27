@@ -11,6 +11,7 @@
 | 7 | **Arbeitnow is off.** Its site terms forbid storing its postings. | The owner asking Arbeitnow for permission | Fewer vacancies in the EU |
 | 8 | **Search index allowance.** The daily plan needs about 900 Firecrawl credits a month, and "Search wider" comes on top. | A plan that covers it, or a lower `SEARCH_DAILY_LIMIT` in Vercel | When it is used up, LinkedIn, JobStreet, Glints and Glassdoor bring nothing new. Everything else goes on. |
 | 9 | **A safety copy before each migration.** The free Neon plan keeps one snapshot. | Nothing until the next migration | `before-v5` stays until 10 January 2027 |
+| 10 | **Workday's largest systems (`wd1`, `wd3`, `wd5`) turn away the live server's shared address.** 40 employers are affected, among them PwC, Visa, MSD, UOB, AIA and Shell. | The daily reading of these employers has to come from another machine, for example a scheduled GitHub Action with the database address as a secret. That is the owner's call. | Their vacancies are not read on the live site. All other sources go on. |
 
 ## Not verified
 - A real Gemini answer, including AI cover letters. Only a stand-in was used.

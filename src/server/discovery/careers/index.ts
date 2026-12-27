@@ -27,6 +27,8 @@ const LEAST_MS = 4000;
 /** A page that did not fit is looked at again after this long, and one that is kept a little sooner. */
 const RETRY_DAYS = 60;
 const REREAD_DAYS = 21;
+/** A page without a vacancy in it, on a day when the site showed none that has one, may only have had a bad day. */
+const BLANK_RETRY_DAYS = 3;
 const REREADS_PER_RUN = 30;
 const ROWS_PER_WRITE = 25;
 /** So many open vacancies gone from a list at once, and this part of all of them, are checked page by page before any is closed. */
@@ -159,7 +161,7 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
           continue;
         }
         blanks.push(id);
-        if (!vacancies && blanks.length >= BLANKS) {
+        if (!vacancies && !known.size && blanks.length >= BLANKS) {
           trouble = new SourceProblem("The site's pages do not give their vacancies in a form for programs.");
           break;
         }
@@ -190,6 +192,11 @@ async function refreshSite(site: CareerSite, reader: Reader, getRegister: GetReg
   }
   if (vacancies) unfit.push(...blanks);
   await flush();
+  // Otherwise the same pages would be first in line in every run, and nothing after them would be reached.
+  if (!vacancies && known.size && blanks.length) {
+    const readOn = new Date(Date.now() - (RETRY_DAYS - BLANK_RETRY_DAYS) * 86_400_000).toISOString().slice(0, 10);
+    await db().insert(skippedPages).values(blanks.map((externalId) => ({ adapter: "careers" as const, board: site.board, externalId, readOn }))).onConflictDoUpdate({ target: [skippedPages.adapter, skippedPages.board, skippedPages.externalId], set: { readOn } });
+  }
   report.left = queue.length - done;
 
   // Still listed: seen today, although only reading the page counts as having verified it.

@@ -71,6 +71,8 @@ After each run the records of one vacancy are linked. Every reading is kept in `
 ## Limits found while testing
 - **Indeed:** the search index does not name the employer, so no role can be kept. **SEEK Australia:** the same. Neither is integrated.
 - **JobStreet:** single vacancies for Singapore and Malaysia, almost none for Indonesia. **Glints, Glassdoor:** a few, many of them old or undated.
+- **Workday's largest systems turn away the live server.** Workday serves many employers from a few systems. On 27 December `wd1`, `wd3` and `wd5` (40 of the listed employers, among them PwC, Visa, MSD and most banks) answered "slow down" to the first request from Vercel, also after
+  waiting, while the same request from another machine was answered. The limit is on an address that many Vercel customers share. The app takes turns, waits up to three times, tries one employer for each system in a run and shows the source as failing. `wd12`, `wd102`, `wd105`, `wd108` and `wd504` work.
 - **Workday** gives at most 100 vacancies in some sitemaps, so large employers there are read in part.
 - **Not readable:** McKinsey, DBS, NAB, Deloitte UK, Arthur D. Little, Alvarez & Marsal and Astra refuse or do not answer. Bain, L.E.K., Simon-Kucher, KPMG UK, Macquarie, IBM and Telkom list no vacancies in their sitemaps. Shopee, Sea and Infosys need scripts. bp, BCA, TikTok,
   Lazada, J.P. Morgan and Rio Tinto had no sitemap at the addresses tried.
