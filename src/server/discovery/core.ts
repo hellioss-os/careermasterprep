@@ -1,30 +1,30 @@
 import "server-only";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { db, dismissedPostings, jobs, postings, profiles } from "@/db";
 import { UserError } from "@/lib/errors";
 import { assessWithRules, createJob } from "@/server/jobs/core";
+import { leaderOf } from "./consolidate";
 
 const GONE = "That vacancy is no longer listed.";
 
-async function findPosting(postingId: string) {
-  const [posting] = await db().select().from(postings).where(eq(postings.id, postingId));
-  if (!posting) throw new UserError(GONE);
-  return posting;
-}
-
-/** Copies a vacancy into the person's own jobs and returns the job. Saving it again returns the same job. */
+/**
+ * Copies a vacancy into the person's own jobs and returns the job. Whichever of its records is asked for, the one that
+ * stands for the vacancy is saved, and saving it again returns the same job.
+ */
 export async function savePosting(userId: string, postingId: string): Promise<string> {
-  const [posting, [profile]] = await Promise.all([findPosting(postingId), db().select().from(profiles).where(eq(profiles.userId, userId))]);
+  const [posting, [profile]] = await Promise.all([leaderOf(postingId), db().select().from(profiles).where(eq(profiles.userId, userId))]);
+  if (!posting) throw new UserError(GONE);
   if (!profile) throw new UserError("Your profile could not be found. Sign in again.");
   const mine = (id: string) => and(eq(jobs.id, id), eq(jobs.userId, userId));
   const keep = { postingId: posting.id, sponsorship: posting.sponsorship };
 
-  // The same vacancy on two boards is one job.
+  // The same vacancy on two boards is one job, also when it was saved before the two were linked.
   const [earlier] = await db()
-    .select({ id: jobs.id, status: jobs.status, postingId: jobs.postingId })
+    .select({ id: jobs.id, status: jobs.status })
     .from(jobs)
     .innerJoin(postings, eq(postings.id, jobs.postingId))
-    .where(and(eq(jobs.userId, userId), or(eq(postings.id, posting.id), eq(postings.dedupeKey, posting.dedupeKey))))
+    .where(and(eq(jobs.userId, userId), or(inArray(postings.id, [posting.id, postingId]), eq(postings.duplicateOf, posting.id), eq(postings.dedupeKey, posting.dedupeKey))))
+    .orderBy(jobs.createdAt)
     .limit(1);
   if (earlier) {
     if (earlier.status === "dismissed") await db().update(jobs).set({ status: "saved" }).where(mine(earlier.id));
@@ -33,9 +33,11 @@ export async function savePosting(userId: string, postingId: string): Promise<st
   if (posting.closedAt) throw new UserError("This vacancy is no longer on the list, so it was not saved.");
 
   const person = { id: userId, profile };
-  const { title, company, location, employmentType, postedOn, url, description } = posting;
-  const result = await createJob(person, { source: "url", title, company, location, employmentType, salary: null, postedOn, deadline: null, url, description, allowSimilar: true });
-  const [job] = await db().select({ status: jobs.status, description: jobs.description }).from(jobs).where(mine(result.id));
+  const { title, company, location, employmentType, postedOn, deadline, description } = posting;
+  // The employer's own address when it is known. For a search result this is the page of the job board.
+  const url = posting.applyUrl ?? posting.url;
+  const result = await createJob(person, { source: "url", title, company, location, employmentType, salary: null, postedOn, deadline, url, description, allowSimilar: true });
+  const [job] = await db().select({ status: jobs.status, description: jobs.description, deadline: jobs.deadline }).from(jobs).where(mine(result.id));
   if (!job) throw new Error("The saved job was not found");
   if (result.status === "created") {
     await db()
@@ -44,10 +46,10 @@ export async function savePosting(userId: string, postingId: string): Promise<st
       .where(mine(result.id));
     return result.id;
   }
-  // They had added this link themselves. Their own entries stay, and only the missing text is filled in.
+  // They had added this link themselves. Their own entries stay, and only what is missing is filled in.
   await db()
     .update(jobs)
-    .set({ ...keep, ...(job.status === "dismissed" && { status: "saved" as const }), ...(!job.description && { description }) })
+    .set({ ...keep, ...(job.status === "dismissed" && { status: "saved" as const }), ...(!job.description && { description }), ...(!job.deadline && { deadline }) })
     .where(mine(result.id));
   if (!job.description) await assessWithRules(person, result.id);
   return result.id;
@@ -55,6 +57,7 @@ export async function savePosting(userId: string, postingId: string): Promise<st
 
 /** Hides a vacancy from this person's list. Nobody else is affected. */
 export async function dismissPosting(userId: string, postingId: string): Promise<void> {
-  await findPosting(postingId);
+  const [posting] = await db().select({ id: postings.id }).from(postings).where(eq(postings.id, postingId));
+  if (!posting) throw new UserError(GONE);
   await db().insert(dismissedPostings).values({ userId, postingId }).onConflictDoNothing();
 }
