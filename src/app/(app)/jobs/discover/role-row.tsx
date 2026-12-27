@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/components/use-action";
+import type { ExcerptFrom } from "../excerpt";
+import { PrepareOne, TailorCv } from "../role-actions";
 import { SelectBox, useSelection } from "../selection";
 import { dismissRole, saveRole, undoDismissRole } from "./actions";
 
@@ -11,7 +13,9 @@ type Props = {
   id: string;
   /** Title and company, for labels that must say which row they belong to. */
   name: string;
-  link: string | null;
+  /** Where to apply or read the vacancy, in the words of the button. */
+  link: { label: string; href: string } | null;
+  excerpt: ExcerptFrom | null;
   savedJobId: string | null;
   selectable: boolean;
   details: React.ReactNode;
@@ -19,7 +23,7 @@ type Props = {
 };
 
 /** The parts of a row that react. What it says is rendered on the server and passed in. */
-export function RoleRow({ id, name, link, savedJobId, selectable, details, children }: Props) {
+export function RoleRow({ id, name, link, excerpt, savedJobId, selectable, details, children }: Props) {
   const panel = useId();
   const { has, remove, replace } = useSelection();
   const [open, setOpen] = useState(false);
@@ -28,12 +32,12 @@ export function RoleRow({ id, name, link, savedJobId, selectable, details, child
   const [savedNow, setSavedNow] = useState<string | null>(null);
   const jobId = savedJobId ?? savedNow;
   // Chosen as a vacancy, then saved elsewhere: it stays the same choice.
-  const posting = { kind: "posting" as const, id, name };
-  const item = jobId && !has(posting) ? { kind: "job" as const, id: jobId, name } : posting;
+  const posting = { kind: "posting" as const, id, name, excerpt };
+  const item = jobId && !has(posting) ? { kind: "job" as const, id: jobId, name, excerpt } : posting;
 
   const save = useAction(saveRole, (savedId) => {
     setSavedNow(savedId);
-    replace(posting, { kind: "job", id: savedId, name });
+    replace(posting, { kind: "job", id: savedId, name, excerpt });
   });
   const dismiss = useAction(dismissRole, () => {
     setGone(true);
@@ -68,9 +72,14 @@ export function RoleRow({ id, name, link, savedJobId, selectable, details, child
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {children}
         <div className="-mx-3 flex flex-wrap items-center">
-          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={panel} aria-label={`Evidence and reasons for ${name}`} onClick={() => setOpen(!open)}>
-            {open ? "Hide evidence" : "Evidence and reasons"}
-          </Button>
+          {link && (
+            <Button asChild variant="ghost" size="sm">
+              <a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${link.label}: ${name}, in a new tab`}>
+                {link.label}
+                <ExternalLink aria-hidden />
+              </a>
+            </Button>
+          )}
           {jobId ? (
             <Button asChild variant="ghost" size="sm">
               <Link href={`/jobs/${jobId}`} aria-label={`Open saved job: ${name}`}>
@@ -82,17 +91,18 @@ export function RoleRow({ id, name, link, savedJobId, selectable, details, child
               Save
             </Button>
           )}
+          {selectable && (
+            <>
+              <TailorCv item={item} variant="ghost" size="sm" />
+              <PrepareOne item={item} variant="ghost" size="sm" />
+            </>
+          )}
           <Button variant="ghost" size="sm" autoFocus={cameBack} pending={dismiss.pending} aria-label={`Dismiss ${name}`} onClick={() => dismiss.run({ id })}>
             Dismiss
           </Button>
-          {link && (
-            <Button asChild variant="ghost" size="sm">
-              <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`Open posting: ${name}, in a new tab`}>
-                Open posting
-                <ExternalLink aria-hidden />
-              </a>
-            </Button>
-          )}
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={panel} aria-label={`Evidence and reasons for ${name}`} onClick={() => setOpen(!open)}>
+            {open ? "Hide evidence" : "Evidence and reasons"}
+          </Button>
         </div>
         {problem}
         <div id={panel} hidden={!open} className="mt-1 rounded-md bg-bg p-4">

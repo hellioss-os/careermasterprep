@@ -92,7 +92,7 @@ export function AddJob({ start }: { start: Way }) {
               label="Web address"
               className="w-full"
               error={fromLink.fieldErrors.url ?? fromLink.error}
-              hint="The app opens this one page once. It never opens LinkedIn, Indeed or Glassdoor, because they do not allow it. For those, the link is kept and you paste the text."
+              hint="The app opens this one page once. It never opens LinkedIn, Indeed, Glassdoor, Glints or JobStreet, because they do not allow it. For those, the link is kept and you paste the text."
             >
               <Input type="text" inputMode="url" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
             </Field>

@@ -1,16 +1,10 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Exhibit } from "@/components/ui/page";
 import { formatDateTime } from "@/lib/dates";
-import type { SourceStatus } from "@/lib/domain/discovery";
-import { plural } from "@/lib/utils";
-import { ADAPTER_NAMES } from "./view";
-
-const NOT_COVERED: [string, string][] = [
-  ["LinkedIn, Indeed, Glassdoor, Glints and JobStreet", "They do not let other apps read their vacancies, so nothing here comes from them."],
-  ["Employers’ own application systems", "Many large firms, consulting firms among them, run a careers site without a public feed. Their roles are missing here even when they are open."],
-];
+import { PLATFORM_LABELS, type PlatformStatus, type RecommendationPage, type SourceStatus } from "@/lib/domain/discovery";
+import { cn, plural } from "@/lib/utils";
+import { ADAPTER_NAMES, sourcesLine, STATES } from "./view";
 
 function Row({ source: s, timeZone }: { source: SourceStatus; timeZone: string }) {
   return (
@@ -32,25 +26,72 @@ function Row({ source: s, timeZone }: { source: SourceStatus; timeZone: string }
   );
 }
 
-export function SourcesPanel({ sources, timeZone }: { sources: SourceStatus[]; timeZone: string }) {
+function PlatformRow({ status: { platform, state, note, openRoles, checkedAt, problem }, timeZone }: { status: PlatformStatus; timeZone: string }) {
+  const { label, tone } = STATES[state];
+  return (
+    <li className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_minmax(0,1fr)] lg:px-6">
+      <span className="flex min-w-0 flex-wrap items-center gap-2 self-start">
+        <span className="font-semibold">{PLATFORM_LABELS[platform]}</span>
+        <Badge tone={tone}>{label}</Badge>
+      </span>
+      <span className="min-w-0 break-words">
+        {problem && <span className="block">{problem}</span>}
+        <span className="text-text-muted">{note}</span>
+      </span>
+      <span className="text-text-muted">
+        <span className="block text-text">{plural(openRoles, "open role")} read</span>
+        {checkedAt ? `Checked ${formatDateTime(checkedAt, timeZone)}` : "Not checked yet"}
+      </span>
+    </li>
+  );
+}
+
+/** One line that says how reading goes, and behind it every place that is read. */
+export function SourcesPanel({ page: { platforms, sources, refreshedAt }, timeZone, refresh }: { page: Pick<RecommendationPage, "platforms" | "sources" | "refreshedAt">; timeZone: string; refresh: React.ReactNode }) {
   const failed = sources.filter((s) => !s.ok && s.checkedAt);
   const waiting = sources.filter((s) => !s.checkedAt);
   const read = sources.filter((s) => s.ok);
+  const trouble = platforms.length ? platforms.some((p) => p.state === "failing") : failed.length > 0;
   return (
-    <section id="sources" className="scroll-mt-6">
-      <Exhibit title="Where these come from" flush>
-        <p className="max-w-prose px-4 pb-3 text-sm text-text-muted lg:px-6">
-          Vacancies are read from public feeds: those of employers’ hiring systems, and those of open job boards. This is a chosen set, not the whole market.
-        </p>
+    <details id="sources" className="group min-w-0 rounded-lg border border-border bg-surface">
+      <summary className="flex min-h-11 list-none items-center gap-2 px-4 py-2 text-sm lg:px-6 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", trouble ? "bg-warning" : "bg-success", !refreshedAt && "bg-border-input")} />
+        <span className="min-w-0 flex-1 break-words">
+          <span className="font-semibold sm:hidden">{sourcesLine(platforms, sources, true)}</span>
+          <span className="font-semibold max-sm:hidden">{sourcesLine(platforms, sources)}</span>
+          {refreshedAt && <span className="text-text-muted max-sm:hidden">. Last read {formatDateTime(refreshedAt, timeZone)}</span>}
+        </span>
+        <span className="shrink-0 font-semibold text-accent-strong">
+          <span className="group-open:hidden">Details</span>
+          <span className="hidden group-open:inline">Hide</span>
+          <span className="sr-only"> of the sources</span>
+        </span>
+      </summary>
+      <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border px-4 py-4 lg:px-6">
+        <p className="max-w-prose text-sm text-text-muted">This is a chosen set of employers and job boards, not the whole market. Job boards that do not let other apps read their pages are known only from what a search index shows of them.</p>
+        {refresh}
+      </div>
+      {platforms.length > 0 && (
+        <section className="border-t border-border">
+          <h2 className="px-4 pt-3 pb-1 text-sm font-semibold lg:px-6">Platforms</h2>
+          <ul className="divide-y divide-border">
+            {platforms.map((p) => (
+              <PlatformRow key={p.platform} status={p} timeZone={timeZone} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="border-t border-border">
+        <h2 className="px-4 pt-3 pb-1 text-sm font-semibold lg:px-6">Employers</h2>
         {failed.length > 0 && (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="divide-y divide-border">
             {failed.map((s) => (
               <Row key={`${s.adapter} ${s.board}`} source={s} timeZone={timeZone} />
             ))}
           </ul>
         )}
         {read.length > 0 && (
-          <details className="border-t border-border">
+          <details className="border-t border-border first:border-t-0">
             <summary className="min-h-11 px-4 py-3 text-sm font-semibold text-accent-strong lg:px-6">Show {plural(read.length, "source")} that could be read</summary>
             <ul className="divide-y divide-border border-t border-border">
               {read.map((s) => (
@@ -64,21 +105,12 @@ export function SourcesPanel({ sources, timeZone }: { sources: SourceStatus[]; t
             {waiting.length === sources.length ? "No source has been read yet. After the first check, each one is listed here with its result." : `${plural(waiting.length, "more source")} will be read at the next checks.`}
           </p>
         )}
-        <div className="flex flex-col gap-3 border-t border-border px-4 py-4 text-sm lg:px-6">
-          <h3 className="font-semibold">Not covered</h3>
-          <dl className="grid max-w-prose gap-2">
-            {NOT_COVERED.map(([name, why]) => (
-              <div key={name}>
-                <dt className="font-semibold">{name}</dt>
-                <dd className="text-text-muted">{why}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="max-w-prose">Found a role there? Bring it in yourself, and it gets the same checks.</p>
-          <AddOwn />
-        </div>
-      </Exhibit>
-    </section>
+      </section>
+      <div className="flex flex-col gap-3 border-t border-border px-4 py-4 text-sm lg:px-6">
+        <p className="max-w-prose">Found a role somewhere else? Bring it in yourself, and it gets the same checks.</p>
+        <AddOwn />
+      </div>
+    </details>
   );
 }
 
