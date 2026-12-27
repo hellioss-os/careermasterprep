@@ -1,5 +1,5 @@
 import { decodeEntities, readHtml } from "@/lib/jobs/html";
-import { choosePosting, findPostings, isObject, list, readPosting, stated, type Json } from "@/lib/jobs/parse";
+import { choosePosting, findPostings, isObject, list, parseJobText, readPosting, stated, type Json } from "@/lib/jobs/parse";
 import type { FeedPlace } from "./types";
 
 /** One vacancy as its own page states it. Null means the page did not say. */
@@ -31,7 +31,10 @@ export function readJobPage(html: string, url: string): JobPage | null {
   const { postings, byId } = findPostings(page.jsonLd);
   const posting = choosePosting(postings.length ? postings : microdataPostings(html), page, url);
   if (!posting) return null;
-  const draft = readPosting(posting, byId, "UTC");
+  const draft = readPosting(once(posting), byId, "UTC");
+  // Some templates put the title above the marked part of the page. Then the main heading is the title.
+  const main = page.headings.filter((h) => h.level === 1);
+  draft.title ??= main.length === 1 ? stated(main[0]!.text) : null;
   if (!draft.title || draft.description.length < LEAST_TEXT) return null;
   // The description itself can speak of roles that "are filled", so only the page around it counts.
   const at = page.text.indexOf(draft.description.slice(0, 60));
@@ -39,7 +42,7 @@ export function readJobPage(html: string, url: string): JobPage | null {
   return {
     title: draft.title.slice(0, 300),
     company: draft.company,
-    places: placesOf(posting),
+    places: placesOf(posting) ?? labelledPlace(page.text),
     employmentType: draft.employmentType,
     department: stated(list(posting.occupationalCategory).filter((v) => typeof v === "string").join(", ")),
     postedOn: draft.postedOn,
@@ -49,19 +52,50 @@ export function readJobPage(html: string, url: string): JobPage | null {
   };
 }
 
-function placesOf(posting: Json): FeedPlace[] {
-  const places = list(posting.jobLocation).flatMap((place): FeedPlace[] => {
-    const address = isObject(place) ? (place.address ?? place.name) : place;
+/** A page can mark its title twice, once for wide and once for narrow screens, and its text in several parts. */
+function once(posting: Json): Json {
+  const texts = [...new Set(list(posting.description).filter((d) => typeof d === "string"))];
+  return { ...posting, title: list(posting.title)[0], datePosted: list(posting.datePosted)[0], validThrough: list(posting.validThrough)[0], description: texts.join("<br><br>") };
+}
+
+/** Career systems that fill in every part of an address write words such as these for a part they do not know. */
+const part = (value: unknown) => {
+  const text = stated(value);
+  return text && !/^(unavailable|other|various|multiple locations)$/i.test(text) ? text : null;
+};
+/** "Issy-les-Moulineaux, FR, 92130": place, region when there is one, country, postcode when there is one. */
+const COUNTRY_LAST = /,\s*([A-Z]{2,3})(?:,\s*[\w -]*\d[\w -]*)?$/;
+const THREE_LETTERS: Record<string, string> = Object.fromEntries(
+  "IDN ID,SGP SG,MYS MY,GBR GB,IRL IE,DEU DE,NLD NL,FRA FR,ESP ES,ITA IT,BEL BE,SWE SE,DNK DK,FIN FI,POL PL,PRT PT,AUT AT,CZE CZ,LUX LU,CHE CH,AUS AU,NZL NZ,JPN JP,HKG HK,ARE AE,CAN CA,USA US,CHN CN,IND IN,PHL PH,THA TH,VNM VN,TWN TW,KOR KR"
+    .split(",")
+    .map((pair) => pair.split(" ")),
+);
+const lastCountry = (text: string): string | null => {
+  const code = COUNTRY_LAST.exec(text)?.[1];
+  return code ? (code.length === 2 ? code : (THREE_LETTERS[code] ?? null)) : null;
+};
+
+function placesOf(posting: Json): FeedPlace[] | null {
+  const addresses = list(posting.jobLocation).flatMap((place) => (isObject(place) ? list(place.address ?? place.name) : [place]));
+  const places = addresses.flatMap((address): FeedPlace[] => {
     if (!isObject(address)) {
-      const text = stated(address);
-      return text ? [{ text, country: null }] : [];
+      const text = part(address);
+      return text ? [{ text, country: lastCountry(text) }] : [];
     }
-    const country = stated(isObject(address.addressCountry) ? address.addressCountry.name : address.addressCountry);
-    const parts = [stated(address.addressLocality), stated(address.addressRegion), country].filter((p) => p !== null);
-    const text = [...new Set(parts.flatMap((p) => p.split(/,\s*/)))].join(", ") || stated(address.streetAddress);
-    return text ? [{ text, country }] : [];
+    const country = part(isObject(address.addressCountry) ? address.addressCountry.name : address.addressCountry);
+    const parts = [part(address.addressLocality), part(address.addressRegion), country].filter((p) => p !== null);
+    if (parts.length) return [{ text: [...new Set(parts.flatMap((p) => p.split(/,\s*/)))].join(", "), country }];
+    const text = part(address.streetAddress);
+    return text ? [{ text, country: lastCountry(text) }] : [];
   });
-  return [...new Map(places.map((p) => [`${p.text}|${p.country}`, p])).values()].slice(0, MAX_PLACES);
+  const unique = [...new Map(places.map((p) => [`${p.text}|${p.country}`, p])).values()].slice(0, MAX_PLACES);
+  return unique.length ? unique : null;
+}
+
+/** The data leaves the place out, and the page names it behind a clear label. */
+function labelledPlace(text: string): FeedPlace[] {
+  const place = parseJobText(text).location;
+  return place ? [{ text: place, country: lastCountry(place) }] : [];
 }
 
 type Tag = { name: string; closing: boolean; attrs: string; start: number; end: number };

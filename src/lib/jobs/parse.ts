@@ -71,6 +71,7 @@ const EMPLOYMENT: Record<string, string> = {
   INTERNSHIP: "Internship",
   VOLUNTEER: "Volunteer",
   PER_DIEM: "Per day",
+  OTHER: "",
 };
 
 function readLocation(posting: Json): string | null {
@@ -112,7 +113,7 @@ export function readPosting(posting: Json, byId: Map<string, Json>, timeZone: st
     title: stated(posting.title ?? posting.name),
     company: stated(isObject(resolved) ? resolved.name : resolved),
     location: readLocation(posting),
-    employmentType: stated([...new Set(types.map((t) => EMPLOYMENT[t.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? t.trim()))].join(", ")),
+    employmentType: stated([...new Set(types.map((t) => EMPLOYMENT[t.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? t.trim()))].filter(Boolean).join(", ")),
     salary: readSalary(posting),
     postedOn: date(posting.datePosted),
     deadline: typeof posting.validThrough === "string" ? closingDay(posting.validThrough, timeZone) : null,
@@ -123,7 +124,7 @@ export function readPosting(posting: Json, byId: Map<string, Json>, timeZone: st
 const LABELS: [keyof Details, string][] = [
   ["title", "job title|position title|position|role|title|posisi|jabatan|judul pekerjaan"],
   ["company", "company|company name|employer|organi[sz]ation|perusahaan|nama perusahaan"],
-  ["location", "location|job location|work location|office location|lokasi|lokasi kerja|penempatan|lokasi penempatan"],
+  ["location", "location|locations|location\\(s\\)|job location|job location\\(s\\)|work location|office location|lokasi|lokasi kerja|penempatan|lokasi penempatan"],
   ["employmentType", "employment type|job type|contract type|type of employment|jenis pekerjaan|tipe pekerjaan|status kerja"],
   ["salary", "salary|salary range|compensation|gaji|kisaran gaji"],
   ["postedOn", "posted|posted on|date posted|posting date|tanggal posting|diposting|tanggal tayang"],
