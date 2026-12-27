@@ -174,8 +174,7 @@ describeDb("the search index", () => {
     // Read again after some days: the page is gone, so the lead stands alone and says so.
     await db().update(postings).set({ verifiedAt: new Date(Date.now() - 8 * 86_400_000) }).where(eq(postings.id, own.id));
     pages.delete(url);
-    await recheckPages(reader());
-    await consolidate();
+    await consolidate((await recheckPages(reader())).closed);
     const after = await list(first);
     expect(after.items[0]).toMatchObject({ posting: { platform: "linkedin", verification: "unverified" }, alsoOn: [] });
     expect(after.items[0]!.reasons.join(" ")).toMatch(/no longer open/);
@@ -216,7 +215,7 @@ describeDb("the search index", () => {
 
     // The feed closes them. The leads stand alone again, and so do the marks.
     await db().update(postings).set({ closedAt: new Date() }).where(inArray(postings.id, feed.map((f) => f.id)));
-    await consolidate();
+    await consolidate(feed.map((f) => f.id));
     expect((await list(first)).items).toEqual([expect.objectContaining({ savedJobId: jobId, posting: expect.objectContaining({ platform: "linkedin" }) })]);
     expect((await list(second)).items.map((r) => r.savedJobId).sort()).toEqual([theirs, null].sort());
   });

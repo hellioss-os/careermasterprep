@@ -22,6 +22,7 @@ export type SearchRun = { searched: number; failed: number; found: number; kept:
 export async function runSearches(queries: Pick<PlannedQuery, "query" | "within">[], { until, reader = createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }) }: { until: number; reader?: Reader }): Promise<SearchRun> {
   const run: SearchRun = { searched: 0, failed: 0, found: 0, kept: 0, added: 0, verified: 0, closed: 0, stopped: null };
   const ids: string[] = [];
+  const closed: string[] = [];
   let inARow = 0;
   for (const { query, within } of queries) {
     if (until - Date.now() < LEAST_MS) {
@@ -47,6 +48,7 @@ export async function runSearches(queries: Pick<PlannedQuery, "query" | "within"
         const kept = await ingest([{ query, results: answer.results }], { reader });
         Object.assign(result, { ok: true, listed: answer.results.length, stored: kept.kept, closed: kept.closed });
         ids.push(...kept.ids);
+        closed.push(...kept.closedIds);
         run.found += answer.results.length;
         for (const key of ["added", "verified", "closed"] as const) run[key] += kept[key];
       } else {
@@ -67,7 +69,7 @@ export async function runSearches(queries: Pick<PlannedQuery, "query" | "within"
   }
   // Two searches often name the same vacancy.
   run.kept = new Set(ids).size;
-  if (ids.length || run.closed) await consolidate(ids.length ? ids : undefined);
+  await consolidate([...ids, ...closed]);
   return run;
 }
 
@@ -82,8 +84,8 @@ export async function searchToday({ until, reader, now = new Date() }: { until: 
   const run = await runSearches(plan, { until, reader });
   const pages = await recheckPages(reader ?? createReader({ until, maxBytes: 5_000_000, timeoutMs: 15_000 }), now);
   const aged = await closeOldLeads(now);
-  if (aged || pages.closed) await consolidate();
-  return { ...run, planned: plan.length, aged, rechecked: pages.open + pages.closed, ...(!searchReady() && { stopped: "The search index has no key yet." }) };
+  await consolidate([...aged, ...pages.closed]);
+  return { ...run, planned: plan.length, aged: aged.length, rechecked: pages.open + pages.closed.length, ...(!searchReady() && { stopped: "The search index has no key yet." }) };
 }
 
 export type WiderResult = { status: "done"; /** Vacancies the searches named. */ found: number; /** Of those, how many are new here. */ added: number } | { status: "unconfigured" | "limited" | "failed"; message: string };

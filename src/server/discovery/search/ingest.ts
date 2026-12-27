@@ -28,6 +28,8 @@ export type IngestReport = {
   verified: number;
   dropped: Partial<Record<Drop | "elsewhere" | "refused" | "unreadable", number>>;
   ids: string[];
+  /** Records these results showed to be closed. */
+  closedIds: string[];
 };
 
 const MAX_DESCRIPTION = 20_000;
@@ -141,7 +143,7 @@ async function readPage(url: string, platform: Platform, reader: Reader, now: Da
 
 /** Turns the answers of the search index into records. Pages of job boards are never requested, only employers' own, and only where allowed. */
 export async function ingest(batches: SearchBatch[], { reader = null, now = new Date() }: { reader?: Reader | null; now?: Date } = {}): Promise<IngestReport> {
-  const report: IngestReport = { kept: 0, added: 0, closed: 0, verified: 0, dropped: {}, ids: [] };
+  const report: IngestReport = { kept: 0, added: 0, closed: 0, verified: 0, dropped: {}, ids: [], closedIds: [] };
   const drop = (reason: keyof IngestReport["dropped"]) => (report.dropped[reason] = (report.dropped[reason] ?? 0) + 1);
   const rows = new Map<string, Row>();
   const closed = new Map<string, string[]>();
@@ -195,22 +197,23 @@ export async function ingest(batches: SearchBatch[], { reader = null, now = new 
   for (const [board, ids] of closed) {
     const done = await db().update(postings).set({ closedAt: now }).where(and(eq(postings.adapter, "search"), eq(postings.board, board), inArray(postings.externalId, ids), isNull(postings.closedAt))).returning({ id: postings.id });
     report.closed += done.length;
+    report.closedIds.push(...done.map((d) => d.id));
   }
   return report;
 }
 
-/** Closes what no search has named for a long time. Returns how many. */
-export async function closeOldLeads(now = new Date()): Promise<number> {
+/** Closes what no search has named for a long time. Returns the ids. */
+export async function closeOldLeads(now = new Date()): Promise<string[]> {
   const done = await db()
     .update(postings)
     .set({ closedAt: now })
     .where(and(eq(postings.adapter, "search"), isNull(postings.closedAt), lt(postings.lastSeenAt, daysAgo(now, CLOSED_AFTER_DAYS))))
     .returning({ id: postings.id });
-  return done.length;
+  return done.map((d) => d.id);
 }
 
 /** Reads the employers' pages that searches led to again, so that an open one stays listed and a closed one goes. */
-export async function recheckPages(reader: Reader, now = new Date()): Promise<{ open: number; closed: number }> {
+export async function recheckPages(reader: Reader, now = new Date()): Promise<{ open: number; closed: string[] }> {
   const due = await db()
     .select({ id: postings.id, url: postings.url, platform: postings.platform })
     .from(postings)
@@ -228,5 +231,5 @@ export async function recheckPages(reader: Reader, now = new Date()): Promise<{ 
   }
   await storeRows(open);
   if (gone.length) await db().update(postings).set({ closedAt: now }).where(inArray(postings.id, gone));
-  return { open: open.length, closed: gone.length };
+  return { open: open.length, closed: gone };
 }

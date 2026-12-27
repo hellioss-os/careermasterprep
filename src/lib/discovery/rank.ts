@@ -223,13 +223,17 @@ const SECTOR_WORDS: Record<Sector, RegExp> = {
   public: /public|government|non-?profit|ngo|development|policy|international organi/i,
 };
 
-export function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "relevance" | "relevanceReasons"> {
+/** With `brief` only the number is worked out. Sentences for thousands of vacancies that nobody sees take longer than the rest. */
+export function relevanceOf(p: RankedPosting, person: Seeker, brief = false): Pick<Ranking, "relevance" | "relevanceReasons"> {
   const { roles, countries: wantedCountries, spoken, skills } = prepare(person);
   if (!person.targetRoles.length && !person.targetIndustries.length && !wantedCountries.length) {
     return { relevance: null, relevanceReasons: ["Set target roles, industries or countries in your profile to see how close this is."] };
   }
   const parts: [score: number, weight: number][] = [];
   const reasons: string[] = [];
+  const say = (sentence: () => string) => {
+    if (!brief) reasons.push(sentence());
+  };
   const about = readTitle(p.title);
   const families = about.byTitle.length ? about.byTitle : familiesOf(p.title, p.department);
 
@@ -245,28 +249,28 @@ export function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "re
     const starting = person.experienceYears !== null && person.experienceYears <= 2;
     const { early } = about;
     parts.push([starting && !early ? match * 0.8 : match, 45]);
-    if (named) reasons.push(`The title names your target role ${named}.`);
-    else if (close) reasons.push(`The title is close to your target role ${close}.`);
-    else if (alike) reasons.push(`It is the same kind of work as your target role ${alike}.`);
-    else reasons.push("The title does not match your target roles.");
-    if (match && starting) reasons.push(early ? "The title fits someone early in their career." : "The title does not say how senior it is, which lowers the score.");
+    if (named) say(() => `The title names your target role ${named}.`);
+    else if (close) say(() => `The title is close to your target role ${close}.`);
+    else if (alike) say(() => `It is the same kind of work as your target role ${alike}.`);
+    else say(() => "The title does not match your target roles.");
+    if (match && starting) say(() => early ? "The title fits someone early in their career." : "The title does not say how senior it is, which lowers the score.");
   }
   if (wantedCountries.length) {
     const hits = p.countries.filter((c) => wantedCountries.includes(c));
     parts.push([hits.length ? 100 : 0, 20]);
-    reasons.push(hits.length ? `${both.format(hits.map(countryLabel))} ${hits.length > 1 ? "are among" : "is one of"} your target countries.` : "It is outside your target countries.");
+    say(() => hits.length ? `${both.format(hits.map(countryLabel))} ${hits.length > 1 ? "are among" : "is one of"} your target countries.` : "It is outside your target countries.");
   }
   if (person.targetIndustries.length && p.sector) {
     const hit = person.targetIndustries.find((i) => SECTOR_WORDS[p.sector!].test(i));
     parts.push([hit ? 100 : 0, 10]);
-    if (hit) reasons.push(`The employer works in your target industry ${hit}.`);
+    if (hit) say(() => `The employer works in your target industry ${hit}.`);
   }
   const names = p.skills.length && person.facts.length ? new Set(p.skills.map((name) => name.replace(" (preferred)", ""))) : null;
   const asked = names ? SKILLS.filter((s) => names.has(s.name)) : [];
   if (asked.length) {
     const shown = asked.filter((s) => skills.has(s.name));
     parts.push([Math.round((100 * shown.length) / asked.length), 15]);
-    reasons.push(shown.length ? `Your confirmed facts show ${shown.length} of the ${asked.length} skills it asks for: ${both.format(shown.slice(0, 5).map((s) => s.name))}${shown.length > 5 ? " and more" : ""}.` : `Your confirmed facts show none of the ${asked.length} skills it asks for.`);
+    say(() => shown.length ? `Your confirmed facts show ${shown.length} of the ${asked.length} skills it asks for: ${both.format(shown.slice(0, 5).map((s) => s.name))}${shown.length > 5 ? " and more" : ""}.` : `Your confirmed facts show none of the ${asked.length} skills it asks for.`);
   }
   const inText = (p.requirements?.languages ?? []).filter((l) => required(l));
   // "Analyst (Thai Speaker)" often says so nowhere else.
@@ -276,7 +280,7 @@ export function relevanceOf(p: RankedPosting, person: Seeker): Pick<Ranking, "re
     const missing = languages.filter((l) => !l.language.split(" or ").some((name) => spoken.has(name)));
     // Half of the languages is not half of the job.
     parts.push([missing.length ? 0 : 100, inTitle.length ? 40 : 20]);
-    for (const l of missing) reasons.push(l.text.startsWith("Written in") ? `The vacancy is written in ${l.language}, which you have not listed.` : `It asks for ${l.language}, which you have not listed.`);
+    for (const l of missing) say(() => l.text.startsWith("Written in") ? `The vacancy is written in ${l.language}, which you have not listed.` : `It asks for ${l.language}, which you have not listed.`);
   }
   const weight = parts.reduce((n, [, w]) => n + w, 0);
   return { relevance: weight ? Math.round(parts.reduce((n, [s, w]) => n + s * w, 0) / weight) : null, relevanceReasons: reasons };

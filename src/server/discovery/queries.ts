@@ -140,7 +140,7 @@ export async function listRecommendations(user: CurrentUser, filters: Recommenda
     let group = groups.get(kind);
     if (!group) groups.set(kind, (group = placeInGroup(posting, person).group));
     const last = isOld(postedOn) || (textKind === "snippet" && outOfReach(posting, person)) ? 1 : 0;
-    shown.set(key, { id, ids: [id], places: new Set(places), role: key, group, relevance: relevanceOf(posting, person).relevance, last, verified: verification === "verified" });
+    shown.set(key, { id, ids: [id], places: new Set(places), role: key, group, relevance: relevanceOf(posting, person, true).relevance, last, verified: verification === "verified" });
   }
 
   const counts: Record<RecommendationGroup, number> = { open_to_you: 0, sponsored: 0, unverified: 0, excluded: 0 };
