@@ -57,7 +57,8 @@ export function SourcesPanel({ page: { platforms, sources, refreshedAt }, timeZo
       <summary className="flex min-h-11 list-none items-center gap-2 px-4 py-2 text-sm lg:px-6 [&::-webkit-details-marker]:hidden">
         <span aria-hidden className={cn("size-2 shrink-0 rounded-full", trouble ? "bg-warning" : "bg-success", !refreshedAt && "bg-border-input")} />
         <span className="min-w-0 flex-1 break-words">
-          <span className="font-semibold">{sourcesLine(platforms, sources)}</span>
+          <span className="font-semibold sm:hidden">{sourcesLine(platforms, sources, true)}</span>
+          <span className="font-semibold max-sm:hidden">{sourcesLine(platforms, sources)}</span>
           {refreshedAt && <span className="text-text-muted max-sm:hidden">. Last read {formatDateTime(refreshedAt, timeZone)}</span>}
         </span>
         <span className="shrink-0 font-semibold text-accent-strong">

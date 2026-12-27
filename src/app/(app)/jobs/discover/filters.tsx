@@ -108,7 +108,7 @@ function SearchFields({ filters, change }: { filters: DiscoverFilters; change: C
       action="/jobs/discover"
       role="search"
       aria-label="Search roles"
-      className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+      className="grid grid-cols-4 items-end gap-x-3 gap-y-2 lg:gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         change({ q: values.q.trim(), company: values.company.trim(), place: values.place.trim() });
@@ -118,11 +118,11 @@ function SearchFields({ filters, change }: { filters: DiscoverFilters; change: C
         <input key={`${name} ${value}`} type="hidden" name={name} value={value} />
       ))}
       {TEXTS.map(({ name, label }) => (
-        <Field key={name} label={label} className={cn("min-w-0", name === "q" && "max-lg:col-start-1 max-lg:row-start-1", name !== "q" && "max-lg:row-start-2")}>
+        <Field key={name} label={label} className={cn("min-w-0", name === "q" ? "max-lg:col-span-3 max-lg:row-start-1" : "max-lg:col-span-2 max-lg:row-start-2")}>
           <Input type="search" enterKeyHint="search" name={name} value={values[name]} maxLength={100} autoComplete="off" onChange={(e) => setValues({ ...values, [name]: e.target.value })} />
         </Field>
       ))}
-      <Button type="submit" className="max-lg:col-start-2 max-lg:row-start-1">
+      <Button type="submit" className="max-lg:col-start-4 max-lg:row-start-1 max-lg:px-2">
         Search
       </Button>
     </form>

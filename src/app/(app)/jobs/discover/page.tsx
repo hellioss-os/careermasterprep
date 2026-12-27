@@ -7,7 +7,7 @@ import { formatDateTime, todayIn } from "@/lib/dates";
 import type { RecommendationPage } from "@/lib/domain/discovery";
 import { MARKETS, type Market } from "@/lib/domain/mobility";
 import { missingForDiscovery } from "@/lib/profile/suggestions";
-import { plural } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { JobTabs } from "../job-tabs";
 import { excerptJobs } from "../posting";
 import { SelectionBar } from "../selection";
@@ -58,14 +58,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
       <SourcesPanel page={page} timeZone={timeZone} refresh={refreshedAt && refresh} />
       <Filters filters={filters} counts={counts} total={page.total} targets={targetCountries} hasGraduation={Boolean(user.profile.graduationMonth)} />
       {filters.q && wider}
-      {missing.length > 0 && (
-        <p className="text-sm text-text-muted">
-          Your {and.format(missing.length > 3 ? [...missing.slice(0, 2), `${missing.length - 2} more answers`] : missing)} {missing.length === 1 && !missing[0]!.endsWith("s") ? "is" : "are"} not set, so the order is less useful and more roles stay under “Not verified”.{" "}
-          <Link href="/settings#goals" className={link}>
-            Complete your profile
-          </Link>
-        </p>
-      )}
+      {missing.length > 0 && <Missing names={missing} className="max-sm:hidden" />}
       {items.length > 0 ? (
         <>
           {groups.map((group) => {
@@ -91,8 +84,21 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/jobs/di
         <Empty page={page} filters={filters} refresh={refresh} />
       )}
       {!filters.q && wider}
+      {/* On a phone the roles come first. */}
+      {missing.length > 0 && <Missing names={missing} className="sm:hidden" />}
       <SelectionBar />
     </>
+  );
+}
+
+function Missing({ names, className }: { names: string[]; className: string }) {
+  return (
+    <p className={cn("text-sm text-text-muted", className)}>
+      Your {and.format(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more answers`] : names)} {names.length === 1 && !names[0]!.endsWith("s") ? "is" : "are"} not set, so the order is less useful and more roles stay under “Not verified”.{" "}
+      <Link href="/settings#goals" className={link}>
+        Complete your profile
+      </Link>
+    </p>
   );
 }
 

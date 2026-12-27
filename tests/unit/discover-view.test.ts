@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeFilters, checkedLine, discoverHref, discoverTitle, isFiltered, pageRange, platformLine, postingAction, publishedOn, readDiscoverFilters, webLink, type DiscoverFilters } from "@/app/(app)/jobs/discover/view";
+import { activeFilters, checkedLine, discoverHref, discoverTitle, excerptFrom, inSheet, isFiltered, pageRange, platformLine, postingAction, publishedOn, readDiscoverFilters, sourcesLine, webLink, type DiscoverFilters } from "@/app/(app)/jobs/discover/view";
 import { NO_FILTERS, PLATFORMS, type PlatformState } from "@/lib/domain/discovery";
 import { platformStatuses, recommendation } from "../fixtures/discover";
 
@@ -88,6 +88,8 @@ it("shows each filter once, and removing one keeps the others", () => {
   expect(reread(chips[1]!.href)).toEqual({ ...filters, countries: ["GB"] });
   expect(reread(chips[3]!.href)).toEqual({ ...filters, platforms: [] });
   expect(activeFilters(none)).toEqual([]);
+  expect(inSheet(filters)).toBe(6);
+  expect(excerptFrom(recommendation({ platform: "indeed", url: "https://indeed.example/1" }).posting)).toEqual({ site: "Indeed", href: "https://indeed.example/1" });
   expect(isFiltered({ ...none, company: "Acme" })).toBe(true);
   expect(isFiltered({ ...none, sort: "newest" })).toBe(false);
 });
@@ -121,5 +123,8 @@ it("sums the platforms up without hiding what fails", () => {
   expect(states(PLATFORMS.map((_, i) => (i < 9 ? "working" : "failing")))).toBe("9 of 11 sources working, 2 failing");
   expect(states(["working", "partial", "needs_setup", "needs_setup", "not_read_yet"])).toBe("1 of 5 sources working, 1 in part, 2 need setup, 1 not read yet");
   expect(states(["working"])).toBe("1 of 1 source working");
+  expect(platformLine(platformStatuses(["working", "partial", "failing", "needs_setup"]), true)).toBe("1 of 4 sources working, 1 failing");
+  expect(sourcesLine([], [read(true), read(false), { ok: false, checkedAt: null }])).toBe("1 of 2 employers could be read");
+  expect(sourcesLine([], [])).toBe("No source has been read yet");
   expect(platformLine([])).toBe("No source has reported yet");
 });

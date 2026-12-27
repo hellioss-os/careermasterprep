@@ -117,25 +117,25 @@ export const STATES: Record<PlatformState, { label: string; tone: "success" | "i
   not_read_yet: { label: "Not read yet", tone: "neutral" },
 };
 
-/** One line for all platforms. What does not work is always named. */
-export function platformLine(platforms: Pick<PlatformStatus, "state">[]): string {
+/** One line for all platforms. The short one, for phones, names only what works and what fails. */
+export function platformLine(platforms: Pick<PlatformStatus, "state">[], short = false): string {
   if (!platforms.length) return "No source has reported yet";
   const n = (state: PlatformState) => platforms.filter((p) => p.state === state).length;
   const setup = n("needs_setup");
   return [
     `${n("working")} of ${plural(platforms.length, "source")} working`,
-    n("partial") && `${n("partial")} in part`,
+    !short && n("partial") && `${n("partial")} in part`,
     n("failing") && `${n("failing")} failing`,
-    setup && `${setup} ${setup === 1 ? "needs" : "need"} setup`,
-    n("not_read_yet") && `${n("not_read_yet")} not read yet`,
+    !short && setup && `${setup} ${setup === 1 ? "needs" : "need"} setup`,
+    !short && n("not_read_yet") && `${n("not_read_yet")} not read yet`,
   ]
     .filter(Boolean)
     .join(", ");
 }
 
 /** Until the platforms have reported, the employers do. */
-export function sourcesLine(platforms: Pick<PlatformStatus, "state">[], sources: Reading[]): string {
-  if (platforms.length) return platformLine(platforms);
+export function sourcesLine(platforms: Pick<PlatformStatus, "state">[], sources: Reading[], short = false): string {
+  if (platforms.length) return platformLine(platforms, short);
   const read = sources.filter((s) => s.checkedAt);
   return read.length ? `${read.filter((s) => s.ok).length} of ${plural(read.length, "employer")} could be read` : "No source has been read yet";
 }
